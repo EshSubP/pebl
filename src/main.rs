@@ -818,14 +818,14 @@ fn doctor() -> Result<()> {
         "claude",
         which("claude").ok_or_else(|| "not on PATH".to_string()),
     );
-    let creds = dirs::home_dir()
-        .map(|h| h.join(".claude"))
-        .filter(|p| p.exists());
+    let config = paths::claude_dir();
     check(
         "claude config",
-        creds
-            .map(|p| p.display().to_string())
-            .ok_or_else(|| "~/.claude missing; run `claude` once".into()),
+        match config {
+            Some(p) if p.exists() => Ok(p.display().to_string()),
+            Some(p) => Err(format!("{} missing; run `claude` once", p.display())),
+            None => Err("no home directory".into()),
+        },
     );
     check("pebl home", Ok(paths::home().display().to_string()));
     let daemon = ipc::ctl(&paths::sock(), &["ls".into()]).is_ok();

@@ -47,7 +47,7 @@ pub fn conv(id: &str, cwd: &Path, title: &str, texts: &[&str]) -> Conv {
 }
 
 pub fn root() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join(".claude/projects"))
+    crate::paths::claude_projects()
 }
 
 fn files(root: &Path) -> Vec<(PathBuf, u64, u64)> {

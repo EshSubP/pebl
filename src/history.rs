@@ -7,10 +7,10 @@ const RECENT: Duration = Duration::from_secs(60 * 86400);
 const MAX: usize = 12;
 
 pub fn scan() -> Vec<(PathBuf, usize)> {
-    let Some(home) = dirs::home_dir() else {
+    let (Some(home), Some(root)) = (dirs::home_dir(), crate::paths::claude_projects()) else {
         return Vec::new();
     };
-    scan_dir(&home.join(".claude/projects"), &home)
+    scan_dir(&root, &home)
         .into_iter()
         .map(|(p, n, _)| (p, n))
         .collect()
@@ -80,9 +80,9 @@ pub fn has_transcript(claude_id: &str) -> bool {
 }
 
 pub fn transcript(claude_id: &str) -> Option<PathBuf> {
-    let home = dirs::home_dir()?;
+    let root = crate::paths::claude_projects()?;
     let name = format!("{claude_id}.jsonl");
-    std::fs::read_dir(home.join(".claude/projects"))
+    std::fs::read_dir(root)
         .into_iter()
         .flatten()
         .flatten()

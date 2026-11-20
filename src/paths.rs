@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 pub fn home() -> PathBuf {
     if let Some(h) = std::env::var_os("PEBL_HOME") {
@@ -74,4 +75,64 @@ pub fn worktrees() -> PathBuf {
 
 pub fn tmux_socket() -> String {
     std::env::var("PEBL_TMUX_SOCKET").unwrap_or_else(|_| "pebl".into())
+}
+
+pub fn claude_dir() -> Option<PathBuf> {
+    claude_dir_from(
+        std::env::var_os("CLAUDE_CONFIG_DIR"),
+        dirs::home_dir().as_deref(),
+    )
+}
+
+pub fn claude_projects() -> Option<PathBuf> {
+    claude_dir().map(|d| d.join("projects"))
+}
+
+fn claude_dir_from(var: Option<OsString>, home: Option<&Path>) -> Option<PathBuf> {
+    match var.filter(|v| !v.is_empty()) {
+        Some(v) => {
+            let p = PathBuf::from(v);
+            match (p.strip_prefix("~"), home) {
+                (Ok(rest), Some(h)) => Some(h.join(rest)),
+                _ => Some(p),
+            }
+        }
+        None => home.map(|h| h.join(".claude")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claude_dir_defaults_to_home() {
+        let home = Path::new("/u/me");
+        assert_eq!(
+            claude_dir_from(None, Some(home)),
+            Some(PathBuf::from("/u/me/.claude"))
+        );
+        assert_eq!(
+            claude_dir_from(Some("".into()), Some(home)),
+            Some(PathBuf::from("/u/me/.claude"))
+        );
+        assert_eq!(claude_dir_from(None, None), None);
+    }
+
+    #[test]
+    fn claude_dir_follows_config_dir_env() {
+        let home = Path::new("/u/me");
+        assert_eq!(
+            claude_dir_from(Some("/work/claude".into()), Some(home)),
+            Some(PathBuf::from("/work/claude"))
+        );
+        assert_eq!(
+            claude_dir_from(Some("~/.claude-work".into()), Some(home)),
+            Some(PathBuf::from("/u/me/.claude-work"))
+        );
+        assert_eq!(
+            claude_dir_from(Some("/work/claude".into()), None),
+            Some(PathBuf::from("/work/claude"))
+        );
+    }
 }
