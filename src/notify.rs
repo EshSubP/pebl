@@ -19,6 +19,14 @@ pub fn deliver(batch: Vec<Outgoing>, cfg: &Notify) {
         }
         match n.channel {
             Channel::Chime => chime(&n.title),
+            Channel::Speak => {
+                let voice = crate::config::load(&paths::config())
+                    .unwrap_or_default()
+                    .voice;
+                if let Err(e) = crate::voice::say(&voice, &n.body) {
+                    crate::daemon::log(&format!("voice: {e:#}"));
+                }
+            }
             Channel::Desktop | Channel::Phone => {
                 let front = *in_front.get_or_insert_with(|| {
                     let ttys = tmux.client_ttys();

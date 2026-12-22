@@ -1412,6 +1412,20 @@ pub fn status(v: &View) -> (Vec<Seg>, Vec<Seg>) {
             l.extend(keys(&[("y", yes), ("n", "keep")]).into_iter().skip(1));
             l
         }
+        Mode::ConfirmClear { name, count } => {
+            let what = if *count == 1 {
+                "the exited session".to_string()
+            } else {
+                format!("all {count} exited sessions")
+            };
+            let mut l = vec![
+                seg(format!(" Remove {what} in "), Tok::Fg),
+                segb(name.clone(), Tok::Fg),
+                seg("? ctrl+f can still resume them.   ", Tok::Fg),
+            ];
+            l.extend(keys(&[("y", "remove"), ("n", "keep")]).into_iter().skip(1));
+            l
+        }
         Mode::Filter { text } => vec![seg(" / ", Tok::Acc), seg(text.clone(), Tok::Fg)],
         Mode::Note { project, text } => vec![
             segb(format!(" note for {project}: "), Tok::Acc),

@@ -3,6 +3,7 @@ mod attention;
 mod auto_checks;
 mod hints;
 mod notes;
+mod read_aloud;
 mod switch_account;
 pub use switch_account::write_plugin;
 mod recipe_runner;
@@ -65,6 +66,9 @@ enum IMode {
     NewProject(NewProject),
     ConfirmKill {
         target: CurRef,
+    },
+    ConfirmClear {
+        project: String,
     },
     Filter {
         text: String,
@@ -170,6 +174,8 @@ pub struct Env {
     pub profiles: crate::profile::Profiles,
     pub home: PathBuf,
     pub profile: Option<String>,
+    pub voice: crate::config::Voice,
+    pub speak: fn(crate::config::Voice, String) -> crate::voice::Playback,
 }
 
 pub struct App<B: SessionBackend + UiBackend> {
@@ -243,6 +249,7 @@ pub struct App<B: SessionBackend + UiBackend> {
     asked: Vec<ask_jel::Asked>,
     ask_seq: u64,
     answers: ask_jel::Answers,
+    speaking: Option<(String, crate::voice::Playback)>,
     switching: Vec<(String, String, Instant)>,
 }
 
@@ -270,6 +277,7 @@ pub enum Channel {
     Desktop,
     Phone,
     Chime,
+    Speak,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -354,6 +362,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
             asked: Vec::new(),
             ask_seq: 0,
             answers: Default::default(),
+            speaking: None,
             switching: Vec::new(),
         };
         app.hooked = app.st.sessions.iter().map(|s| s.id.clone()).collect();
@@ -456,6 +465,14 @@ impl<B: SessionBackend + UiBackend> App<B> {
             }
             ["ask"] => {
                 self.start_ask();
+                Ok(String::new())
+            }
+            ["speak"] => {
+                self.read_aloud(None);
+                Ok(String::new())
+            }
+            ["speak", sid] => {
+                self.read_aloud(Some(sid.to_string()));
                 Ok(String::new())
             }
             ["pet"] if self.attention().is_empty() => {
@@ -789,6 +806,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
 
     pub fn tick(&mut self) {
         self.ticks += 1;
+        self.reading_tick();
         self.switch_tick();
         if self
             .flash
@@ -1357,6 +1375,15 @@ impl<B: SessionBackend + UiBackend> App<B> {
                         away_only: false,
                     });
                 }
+                if cfg.speak.on(p.kind) {
+                    out.push(Outgoing {
+                        sid: p.sid.clone(),
+                        title: String::new(),
+                        body: body.clone(),
+                        channel: Channel::Speak,
+                        away_only: false,
+                    });
+                }
                 if cfg.bell.on(p.kind) {
                     rings += 1;
                 }
@@ -1895,6 +1922,33 @@ impl<B: SessionBackend + UiBackend> App<B> {
             m.exit_code = None;
         }
         self.activate(sid);
+        Ok(())
+    }
+
+    fn exited_in(&self, pid: &str) -> Vec<String> {
+        self.st
+            .sessions_of(pid)
+            .filter(|s| matches!(s.status, Status::Exited))
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
+    fn start_clear_exited(&mut self, pid: String) {
+        if self.exited_in(&pid).is_empty() {
+            self.flash("no exited sessions here");
+        } else {
+            self.mode = IMode::ConfirmClear { project: pid };
+        }
+    }
+
+    fn clear_exited(&mut self, pid: &str) -> Result<()> {
+        let sids = self.exited_in(pid);
+        let n = sids.len();
+        for sid in sids {
+            self.kill(&CurRef::Session(sid))?;
+        }
+        let s = if n == 1 { "" } else { "s" };
+        self.flash(format!("removed {n} exited session{s}"));
         Ok(())
     }
 
@@ -3569,6 +3623,13 @@ impl<B: SessionBackend + UiBackend> App<B> {
                 }
                 Ok(())
             }
+            IMode::ConfirmClear { project } => {
+                self.mode = IMode::Normal;
+                if matches!(k.code, KeyCode::Char('y') | KeyCode::Char('Y')) {
+                    self.clear_exited(&project)?;
+                }
+                Ok(())
+            }
             IMode::Filter { mut text } => {
                 match k.code {
                     KeyCode::Esc => {
@@ -3622,6 +3683,17 @@ impl<B: SessionBackend + UiBackend> App<B> {
                         self.mode = IMode::ConfirmKill {
                             target: CurRef::Session(sid),
                         };
+                    }
+                    Ok(())
+                }
+                (Some(Stage::Exited { .. }), Char('X')) => {
+                    let pid = self
+                        .active
+                        .as_deref()
+                        .and_then(|s| self.st.session(s))
+                        .map(|s| s.project.clone());
+                    if let Some(pid) = pid {
+                        self.start_clear_exited(pid);
                     }
                     Ok(())
                 }
@@ -3703,6 +3775,11 @@ impl<B: SessionBackend + UiBackend> App<B> {
             Char('x') | Delete => {
                 if let Some(target) = self.cursor.clone() {
                     self.mode = IMode::ConfirmKill { target };
+                }
+            }
+            Char('X') => {
+                if let Some(pid) = self.current_project() {
+                    self.start_clear_exited(pid);
                 }
             }
             Char('n') => self.start_new_session(false)?,
@@ -3982,6 +4059,14 @@ impl<B: SessionBackend + UiBackend> App<B> {
                 text: text.clone(),
             },
             IMode::NewProject(np) => Mode::NewProject(np.clone()),
+            IMode::ConfirmClear { project } => Mode::ConfirmClear {
+                name: self
+                    .st
+                    .project(project)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default(),
+                count: self.exited_in(project).len(),
+            },
             IMode::ConfirmKill { target } => Mode::ConfirmKill {
                 running: match target {
                     CurRef::Session(_) => None,
@@ -4584,6 +4669,8 @@ mod tests {
             profiles: Default::default(),
             home: std::env::temp_dir().join(format!("pebl-test-home-{}", std::process::id())),
             profile: None,
+            voice: Default::default(),
+            speak: |_, _| crate::voice::Playback::silent(),
         };
         let mut a = App::new(State::default(), Fake::default(), env);
         a.handle_ctl(
@@ -6147,6 +6234,41 @@ mod tests {
     }
 
     #[test]
+    fn alt_v_reads_the_last_reply_and_stops_on_the_second_press() {
+        let (mut a, d) = app();
+        a.handle_ctl(&["add".into(), d.path().display().to_string()]);
+        a.handle_ctl(&["new".into(), String::new(), "a".into(), String::new()]);
+        let sid = a.st.sessions[0].id.clone();
+        let flash = |a: &App<Fake>| a.flash.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
+        a.handle_ctl(&["speak".into()]);
+        assert!(flash(&a).contains("pebl voice key"), "{}", flash(&a));
+        a.env.voice.key = "k".into();
+        a.handle_ctl(&["speak".into()]);
+        assert_eq!(flash(&a), "a has no reply to read yet");
+        a.tokens.insert(
+            sid.clone(),
+            (
+                PathBuf::new(),
+                0,
+                history::Tokens {
+                    last_text: "Done.\n```sh\nls\n```".into(),
+                    ..Default::default()
+                },
+            ),
+        );
+        a.handle_ctl(&["speak".into()]);
+        assert!(
+            flash(&a).starts_with("reading a's last reply"),
+            "{}",
+            flash(&a)
+        );
+        assert!(a.speaking.is_some());
+        a.handle_ctl(&["speak".into()]);
+        assert_eq!(flash(&a), "stopped reading");
+        assert!(a.speaking.is_none());
+    }
+
+    #[test]
     fn removing_a_project_stops_its_running_sessions() {
         let (mut a, d) = app();
         a.handle_ctl(&["add".into(), d.path().display().to_string()]);
@@ -6165,6 +6287,24 @@ mod tests {
         assert!(a.st.projects.is_empty());
         assert!(a.st.sessions.is_empty());
         assert!(a.view().active.is_none());
+    }
+
+    #[test]
+    fn shift_x_clears_only_exited_sessions_of_the_project() {
+        let (mut a, d) = app();
+        a.handle_ctl(&["add".into(), d.path().display().to_string()]);
+        for n in ["a", "b", "c"] {
+            a.handle_ctl(&["new".into(), String::new(), n.into(), String::new()]);
+        }
+        a.st.sessions[0].status = Status::Exited;
+        a.st.sessions[2].status = Status::Exited;
+        key(&mut a, Role::Sidebar, KeyCode::Char('X'));
+        assert!(matches!(a.view().mode, Mode::ConfirmClear { count: 2, .. }));
+        key(&mut a, Role::Sidebar, KeyCode::Char('y'));
+        let left: Vec<_> = a.st.sessions.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(left, ["b"]);
+        key(&mut a, Role::Sidebar, KeyCode::Char('X'));
+        assert!(matches!(a.view().mode, Mode::Normal));
     }
 
     #[test]

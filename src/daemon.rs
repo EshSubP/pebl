@@ -43,6 +43,8 @@ pub fn run() -> Result<()> {
         profiles: profiles.clone(),
         home: dirs::home_dir().unwrap_or_default(),
         profile: cfg.profile.clone(),
+        voice: cfg.voice.clone(),
+        speak: crate::voice::start,
         notify: cfg.notify.clone(),
         pebl: pebl.clone(),
         claude: find_in_path("claude").unwrap_or_else(|| "claude".into()),

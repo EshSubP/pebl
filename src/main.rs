@@ -36,6 +36,7 @@ mod tips;
 mod ui;
 mod update;
 mod view;
+mod voice;
 
 use anyhow::{bail, Context, Result};
 use backend::tmux::{Tmux, BG_SESSION, UI_SESSION};
@@ -116,6 +117,11 @@ enum Cmd {
         #[command(subcommand)]
         action: Option<ProfileCmd>,
     },
+    #[command(about = "Read Claude's replies aloud with ElevenLabs (alt+v in pebl)")]
+    Voice {
+        #[command(subcommand)]
+        action: Option<VoiceCmd>,
+    },
     #[command(about = "Global shortcut that summons pebl (macOS)")]
     Hotkey {
         #[command(subcommand)]
@@ -181,6 +187,22 @@ enum Cmd {
     View { role: String },
     #[command(hide = true)]
     Ctl { args: Vec<String> },
+}
+
+#[derive(Subcommand)]
+enum VoiceCmd {
+    #[command(about = "Save your ElevenLabs API key (asks for it when left out)")]
+    Key { key: Option<String> },
+    #[command(about = "Say something to check the key and the voice")]
+    Test { text: Option<String> },
+    #[command(about = "List the voices your ElevenLabs account can use")]
+    Voices,
+    #[command(about = "Pick a voice by name or id")]
+    Use { voice: String },
+    #[command(about = "Say out loud which session needs you: on or off")]
+    Alerts { state: String },
+    #[command(about = "Turn voice off and forget the key")]
+    Off,
 }
 
 #[derive(Subcommand)]
@@ -461,6 +483,36 @@ fn run(cli: Cli) -> Result<()> {
                 }
                 ProfileCmd::Use { name, path } => profile::use_for(Some(&name), &here(path)?)?,
                 ProfileCmd::Clear { path } => profile::use_for(None, &here(path)?)?,
+            }
+            Ok(())
+        }
+        Some(Cmd::Voice { action }) => {
+            match action {
+                None => {
+                    let cfg = config::load(&paths::config()).unwrap_or_default();
+                    println!("voice: {}", voice::status(&cfg.voice));
+                    println!(
+                        "spoken alerts: {}",
+                        if cfg.notify.speak.any() { "on" } else { "off" }
+                    );
+                    println!("\npebl voice key | test | voices | use NAME | alerts on|off | off");
+                }
+                Some(VoiceCmd::Key { key }) => voice::set_key(key)?,
+                Some(VoiceCmd::Test { text }) => {
+                    let cfg = config::load(&paths::config()).unwrap_or_default();
+                    let text = text.unwrap_or_else(|| {
+                        "Hi, it's pebl. I'll read Claude's replies to you.".into()
+                    });
+                    voice::say(&cfg.voice, &text)?;
+                }
+                Some(VoiceCmd::Voices) => voice::list_voices()?,
+                Some(VoiceCmd::Use { voice: v }) => voice::use_voice(&v)?,
+                Some(VoiceCmd::Alerts { state }) => match state.as_str() {
+                    "on" => voice::set_alerts(true)?,
+                    "off" => voice::set_alerts(false)?,
+                    _ => anyhow::bail!("say on or off"),
+                },
+                Some(VoiceCmd::Off) => voice::off()?,
             }
             Ok(())
         }
@@ -1035,6 +1087,10 @@ fn doctor() -> Result<()> {
     }
     println!("  · hotkey  {}", hotkey::status());
     println!("  · notifications  {}", notifier::status());
+    println!(
+        "  · voice  {}",
+        voice::status(&config::load(&paths::config()).unwrap_or_default().voice)
+    );
     let profiles = profile::load();
     if profiles.is_empty() {
         println!("  · accounts  one (~/.claude); `pebl login` adds another");

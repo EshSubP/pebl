@@ -17,6 +17,39 @@ pub struct Config {
     pub checks: Option<bool>,
     pub profiles: std::collections::BTreeMap<String, String>,
     pub profile: Option<String>,
+    pub voice: Voice,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Voice {
+    pub key: String,
+    pub voice: String,
+    pub model: String,
+    pub max_chars: usize,
+}
+
+impl Default for Voice {
+    fn default() -> Self {
+        Voice {
+            key: String::new(),
+            voice: "EXAVITQu4vr4xnSDxMaL".into(),
+            model: "eleven_flash_v2_5".into(),
+            max_chars: 2500,
+        }
+    }
+}
+
+impl Voice {
+    pub fn api_key(&self) -> Option<String> {
+        Some(self.key.trim().to_string())
+            .filter(|k| !k.is_empty())
+            .or_else(|| {
+                std::env::var("ELEVENLABS_API_KEY")
+                    .ok()
+                    .filter(|k| !k.trim().is_empty())
+            })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -31,6 +64,7 @@ pub struct Notify {
     pub chime_error: String,
     pub phone: String,
     pub phone_after: u64,
+    pub speak: Events,
 }
 
 impl Default for Notify {
@@ -49,6 +83,7 @@ impl Default for Notify {
             chime_error: "Basso".into(),
             phone: String::new(),
             phone_after: 120,
+            speak: Events::All(false),
         }
     }
 }
@@ -90,6 +125,7 @@ impl Notify {
             || self.osc.any()
             || self.chime
             || !self.phone.is_empty()
+            || self.speak.any()
     }
 
     pub fn sound_for(&self, kind: crate::view::NoticeKind) -> Option<String> {
@@ -144,6 +180,7 @@ pub struct Keys {
     pub prompts: String,
     pub inbox: String,
     pub ask: String,
+    pub speak: String,
 }
 
 impl Default for Keys {
@@ -165,6 +202,7 @@ impl Default for Keys {
             prompts: "C-p".into(),
             inbox: "C-y".into(),
             ask: "M-a".into(),
+            speak: "M-v".into(),
         }
     }
 }
@@ -187,6 +225,7 @@ impl Keys {
             (self.prompts.as_str(), "prompts"),
             (self.inbox.as_str(), "inbox"),
             (self.ask.as_str(), "ask"),
+            (self.speak.as_str(), "speak"),
         ]
         .into_iter()
         .filter(|(k, _)| !k.is_empty())

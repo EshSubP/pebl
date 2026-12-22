@@ -251,6 +251,10 @@ pub enum Mode {
         name: String,
         running: Option<usize>,
     },
+    ConfirmClear {
+        name: String,
+        count: usize,
+    },
     Filter {
         text: String,
     },

@@ -182,12 +182,14 @@ pub fn help_text() -> String {
             std::iter::once(format!("{title}:"))
                 .chain(rows.iter().map(|(k, d)| format!("  {k}: {d}")))
         })
-        .chain([ACCOUNTS.to_string()])
+        .chain([ACCOUNTS.to_string(), VOICE.to_string()])
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 const ACCOUNTS: &str = "two Claude accounts (work and personal): accounts are set up outside the pebl screen, in a plain terminal. `pebl login` adds an account and logs in to it. `pebl profile` opens a small menu: add an account, pick the one new sessions use, give a project its own account, or remove one. pebl applies the change itself. Running sessions keep the account they started with; the header shows a session's account. Typing /switch in Claude's own input (shown as /pebl:switch) moves that session to another account: with two it flips, with more /switch lists them and /switch work picks one; pebl restarts it there with the same conversation, without sending anything to Claude.";
+
+const VOICE: &str = "reading aloud: alt+v reads that session's last Claude reply aloud with ElevenLabs, skipping code; press it again to stop. It needs the user's own ElevenLabs API key: run `pebl voice key` in a terminal and paste it, then `pebl reload`. `pebl voice voices` lists voices, `pebl voice use NAME` picks one, `pebl voice alerts on` makes pebl say which session needs you, `pebl voice off` removes the key.";
 
 const HELP: &[(&str, &[(&str, &str)])] = &[
     (
@@ -196,7 +198,7 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
             ("ctrl+j / ctrl+k", "next / previous session"),
             ("ctrl+g · ctrl+y", "next thing that needs you · list"),
             ("ctrl+n · ctrl+o", "new session · new project"),
-            ("ctrl+b", "hide / show the sidebar"),
+            ("ctrl+b · alt+v", "hide the sidebar · read the reply aloud"),
             ("ctrl+space", "sidebar ↔ Claude"),
             ("ctrl+f", "search past conversations"),
             ("ctrl+x", "mark sessions, send one prompt"),
@@ -236,7 +238,7 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
             ("f · P", "finish a worktree · queue its plan's tasks"),
             ("c · w", "open in a new column · worktree session"),
             ("t · T", "send failing checks to Claude · run checks"),
-            ("r · x", "rename · kill"),
+            ("r · x · X", "rename · kill · clear exited"),
             ("e · H", "open in your editor · timeline, roll back"),
             ("q · /", "task queue · filter"),
             ("N · m", "add a project note · mute alerts"),
@@ -314,6 +316,14 @@ fn exited(p: &mut Painter, name: &str, code: Option<i32>) {
         1,
         4,
         &[seg("  x    ", Tok::Fg), seg("  remove it", Tok::Mute)],
+    );
+    p.segs(
+        1,
+        5,
+        &[
+            seg("  X    ", Tok::Fg),
+            seg("  remove every exited session in this project", Tok::Mute),
+        ],
     );
 }
 
