@@ -56,6 +56,7 @@ pub fn run() -> Result<()> {
         recipes: paths::recipes(),
         timeline: paths::timeline(),
         detect_checks: cfg.checks.unwrap_or(true),
+        recent: cfg.recent(),
         clipboard: crate::prompts::clipboard,
         ask: crate::jel::ask_claude,
         sock: sock.clone(),

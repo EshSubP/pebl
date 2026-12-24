@@ -843,10 +843,7 @@ fn adopt(path: Option<std::path::PathBuf>, id: Option<String>, no_open: bool) ->
     let id = match id.or(from_claude) {
         Some(id) => id,
         None => {
-            let mut roots = profile::project_roots(&profile::load());
-            if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR") {
-                roots.push(std::path::PathBuf::from(dir).join("projects"));
-            }
+            let roots = profile::project_roots(&profile::load());
             history::newest_in(&roots, &cwd).ok_or_else(|| {
                 anyhow::anyhow!("no Claude Code conversation found for {}", cwd.display())
             })?
@@ -1057,14 +1054,14 @@ fn doctor() -> Result<()> {
         "claude",
         which("claude").ok_or_else(|| "not on PATH".to_string()),
     );
-    let creds = dirs::home_dir()
-        .map(|h| h.join(".claude"))
-        .filter(|p| p.exists());
+    let config = paths::claude_dir();
     check(
         "claude config",
-        creds
-            .map(|p| p.display().to_string())
-            .ok_or_else(|| "~/.claude missing; run `claude` once".into()),
+        match config {
+            Some(p) if p.exists() => Ok(p.display().to_string()),
+            Some(p) => Err(format!("{} missing; run `claude` once", p.display())),
+            None => Err("no home directory".into()),
+        },
     );
     check("pebl home", Ok(paths::home().display().to_string()));
     let daemon = ipc::ctl(&paths::sock(), &["ls".into()]).is_ok();
@@ -1139,6 +1136,7 @@ fn preview(width: u16, height: u16) -> Result<()> {
         ctx: None,
         marked: None,
         check: None,
+        recent: false,
     };
     let projects = vec![
         ProjectRow {
@@ -1150,7 +1148,10 @@ fn preview(width: u16, height: u16) -> Result<()> {
             sessions: vec![
                 row("auth-refactor", Running, "2m"),
                 row("migrate-staging", Waiting, "input"),
-                row("docs-pass", Idle, "1h"),
+                SessionRow {
+                    recent: true,
+                    ..row("docs-pass", Idle, "12m")
+                },
             ],
         },
         ProjectRow {

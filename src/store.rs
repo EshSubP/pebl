@@ -40,6 +40,7 @@ pub fn reconcile(state: &mut State, live: &[LivePane]) -> bool {
                 }
                 if p.dead && s.status != Status::Exited && s.status != Status::Error {
                     let code = p.dead_status.unwrap_or(0);
+                    s.note_work();
                     s.status = if code == 0 {
                         Status::Exited
                     } else {
@@ -121,6 +122,7 @@ mod tests {
             exit_code: None,
             auto_name: false,
             reviews: None,
+            worked: None,
             profile: None,
         }
     }

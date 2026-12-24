@@ -47,7 +47,21 @@ pub struct Session {
     #[serde(default)]
     pub reviews: Option<String>,
     #[serde(default)]
+    pub worked: Option<u64>,
+    #[serde(default)]
     pub profile: Option<String>,
+}
+
+impl Session {
+    pub fn note_work(&mut self) {
+        if self.status == Status::Running {
+            self.worked = Some(now());
+        }
+    }
+
+    pub fn is_recent(&self, at: u64, window: u64) -> bool {
+        self.status == Status::Idle && self.worked.is_some_and(|w| at.saturating_sub(w) < window)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -223,6 +237,7 @@ impl State {
     pub fn set_status(&mut self, sid: &str, status: Status) -> bool {
         match self.session_mut(sid) {
             Some(s) if s.status != status => {
+                s.note_work();
                 s.status = status;
                 s.since = now();
                 true

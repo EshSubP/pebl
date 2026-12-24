@@ -241,7 +241,11 @@ pub fn render(v: &View, p: &mut Painter, frame: u64) {
                 } else {
                     0
                 };
-                let (g, gt, gb) = glyph(s.status);
+                let (g, gt, gb) = if s.recent {
+                    ("◉", Tok::Recent, false)
+                } else {
+                    glyph(s.status)
+                };
                 p.t(3 + xo, y, g, gt, gb);
                 let renaming = match &v.mode {
                     Mode::Rename {
@@ -291,7 +295,11 @@ pub fn render(v: &View, p: &mut Painter, frame: u64) {
                     s.status,
                     crate::model::Status::Idle | crate::model::Status::Exited
                 );
-                let tok = if idle && !sel { Tok::Mute } else { Tok::Fg };
+                let tok = if idle && !sel && !s.recent {
+                    Tok::Mute
+                } else {
+                    Tok::Fg
+                };
                 p.t(
                     5 + xo,
                     y,

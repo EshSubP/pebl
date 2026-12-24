@@ -42,10 +42,15 @@ pub fn claude_dirs(profiles: &Profiles) -> Vec<PathBuf> {
 }
 
 pub fn project_roots(profiles: &Profiles) -> Vec<PathBuf> {
-    claude_dirs(profiles)
-        .into_iter()
-        .map(|d| d.join("projects"))
-        .collect()
+    roots_with(profiles, crate::paths::claude_dir())
+}
+
+fn roots_with(profiles: &Profiles, current: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut dirs = claude_dirs(profiles);
+    if let Some(d) = current.filter(|d| !dirs.contains(d)) {
+        dirs.push(d);
+    }
+    dirs.into_iter().map(|d| d.join("projects")).collect()
 }
 
 pub const DEFAULT: &str = "default";
@@ -336,10 +341,18 @@ mod tests {
         assert_eq!(config_dir(&p, "work"), Some(home.join(".claude-work")));
         assert_eq!(config_dir(&p, "missing"), None);
         assert_eq!(
-            project_roots(&p),
+            roots_with(&p, default_dir()),
             vec![
                 home.join(".claude/projects"),
                 home.join(".claude-work/projects")
+            ]
+        );
+        assert_eq!(
+            roots_with(&p, Some(home.join(".claude-env"))),
+            vec![
+                home.join(".claude/projects"),
+                home.join(".claude-work/projects"),
+                home.join(".claude-env/projects")
             ]
         );
     }
