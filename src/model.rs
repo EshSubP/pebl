@@ -48,6 +48,8 @@ pub struct Session {
     pub reviews: Option<String>,
     #[serde(default)]
     pub worked: Option<u64>,
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 impl Session {
@@ -149,6 +151,15 @@ impl State {
 
     pub fn project(&self, id: &str) -> Option<&Project> {
         self.projects.iter().find(|p| p.id == id)
+    }
+
+    pub fn project_holding(&self, dir: &std::path::Path) -> Option<&Project> {
+        let home = dirs::home_dir();
+        self.projects
+            .iter()
+            .filter(|p| dir.starts_with(&p.path))
+            .filter(|p| p.path == dir || Some(&p.path) != home.as_ref())
+            .max_by_key(|p| p.path.components().count())
     }
 
     pub fn session(&self, id: &str) -> Option<&Session> {
@@ -307,6 +318,26 @@ mod tests {
         assert_eq!(age(120), "2m");
         assert_eq!(age(3700), "1h");
         assert_eq!(age(3 * 86400), "3d");
+    }
+
+    #[test]
+    fn the_closest_project_holds_a_folder_and_home_only_holds_itself() {
+        let home = dirs::home_dir().unwrap();
+        let mut st = State::default();
+        let h = st.add_project(home.clone(), None);
+        let code = st.add_project(PathBuf::from("/srv/code"), None);
+        let api = st.add_project(PathBuf::from("/srv/code/api"), None);
+        let id = |p: Option<&Project>| p.map(|p| p.id.clone());
+        assert_eq!(
+            id(st.project_holding(std::path::Path::new("/srv/code/api/src"))),
+            Some(api)
+        );
+        assert_eq!(
+            id(st.project_holding(std::path::Path::new("/srv/code/web"))),
+            Some(code)
+        );
+        assert_eq!(id(st.project_holding(&home.join("sandbox"))), None);
+        assert_eq!(id(st.project_holding(&home)), Some(h));
     }
 
     #[test]

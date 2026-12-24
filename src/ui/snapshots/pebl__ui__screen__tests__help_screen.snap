@@ -10,7 +10,7 @@ expression: "snap(&v, 120, 40, Main::Stage)"
    ○ docs-pass             1h │   ctrl+j / ctrl+k  next / previous session
                               │   ctrl+g · ctrl+y  next thing that needs you · list
  ▾ billing-svc              3 │   ctrl+n · ctrl+o  new session · new project
-   ● onboarding-flow      14s │   ctrl+b           hide / show the sidebar
+   ● onboarding-flow      14s │   ctrl+b · alt+v   hide the sidebar · read the reply aloud
    ✕ e2e-tests         exit 1 │   ctrl+space       sidebar ↔ Claude
    ○ a11y-audit            3h │   ctrl+f           search past conversations
                               │   ctrl+x           mark sessions, send one prompt
@@ -35,7 +35,7 @@ expression: "snap(&v, 120, 40, Main::Stage)"
                               │   f · P            finish a worktree · queue its plan's tasks
                               │   c · w            open in a new column · worktree session
                               │   t · T            send failing checks to Claude · run checks
-                              │   r · x            rename · kill
+                              │   r · x · X        rename · kill · clear exited
                               │   e · H            open in your editor · timeline, roll back
                               │   q · /            task queue · filter
  + new session         ctrl+n │   N · m            add a project note · mute alerts

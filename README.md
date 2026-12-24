@@ -111,7 +111,7 @@ The first time, press **enter** to add the current folder and start a session. p
 | `ctrl+x` | mark sessions (`space`, `a` for a whole project), then `enter` to send them all one prompt |
 | `ctrl+p` | saved prompts: pick one and send it, with your clipboard filled in |
 
-The bottom bar shows the few keys that matter for what's selected right now (a waiting session offers `enter answer it`, one with failing checks offers `t`, a project offers `q task queue`), and `?` lists every key. With the sidebar focused: `j`/`k` move, `enter` opens (or resumes an exited session), `space` folds a project, `J`/`K` (or `shift+↓/↑`) move a project down or up, `p` peeks, `d` reviews, `R` starts a reviewer agent, `P` queues the tasks from a session's plan, `t` sends failing checks to Claude, `T` runs checks now, `f` finishes a worktree, `r` renames, `x` kills, `w` starts a session in a new git worktree, `e` opens the folder in VS Code, `q` opens the task queue, `H` opens the session's timeline, `N` adds a project note, `m` mutes the mascot and bell, `/` filters, `?` shows all shortcuts.
+The bottom bar shows the few keys that matter for what's selected right now (a waiting session offers `enter answer it`, one with failing checks offers `t`, a project offers `q task queue`), and `?` lists every key. With the sidebar focused: `j`/`k` move, `enter` opens (or resumes an exited session), `space` folds a project, `J`/`K` (or `shift+↓/↑`) move a project down or up, `p` peeks, `d` reviews, `R` starts a reviewer agent, `P` queues the tasks from a session's plan, `t` sends failing checks to Claude, `T` runs checks now, `f` finishes a worktree, `r` renames, `x` kills, `X` removes every exited session in the project, `w` starts a session in a new git worktree, `e` opens the folder in VS Code, `q` opens the task queue, `H` opens the session's timeline, `N` adds a project note, `m` mutes the mascot and bell, `/` filters, `?` shows all shortcuts.
 
 ### Peek and quick reply
 
@@ -269,11 +269,50 @@ Status glyphs: `●` running · `◆` waiting for you · `◉` (blue) recent: id
 pebl add ~/code/api          # add a project
 pebl new api -n fix-login -p "fix the login redirect"
 pebl ls                      # project, session, status, age (tab separated)
+pebl adopt                   # copy the newest plain claude conversation in this folder into pebl and open it
 pebl update                  # get the latest pebl from GitHub; sessions keep running
 pebl reload                  # restart pebl's own panes on the installed version
 pebl chime                   # hear the notification sounds
 pebl kill --yes              # stop pebl and every session it runs
 ```
+
+### Work and personal accounts
+
+Claude Code keeps each login in its own folder, so pebl can run sessions on different Claude accounts side by side. Accounts are set up in a plain terminal, not inside pebl. The first time you run `pebl`, it asks whether you use more than one account. Later on:
+
+```sh
+pebl login      # add another account; Claude Code opens so you can log in
+pebl profile    # a small menu: add an account, pick the one new sessions use,
+                # give a project its own account, log in again or remove one
+```
+
+```
+Claude accounts
+  1  default   me@home.dev   ~/.claude
+  2  work      me@work.dev   ~/.claude-work  ● new sessions use this
+
+  a  add an account              d  pick the account new sessions use
+  p  give a project its account  l  log in to an account again
+  r  remove an account           q  done
+```
+
+pebl applies the changes when you leave the menu.
+
+To move a running session to another account, type `/switch` in Claude's own input (it shows as `/pebl:switch`). With two accounts it flips to the other one; with more, `/switch` lists them and `/switch work` (a name, email or number) picks one. pebl restarts the session on that account with the same conversation, and nothing is sent to Claude. Running sessions keep the account they started with, the header shows a session's account, and search covers every account's history.
+
+### Read replies aloud
+
+Press `alt+v` and pebl reads that session's last Claude reply out loud, skipping code blocks and tables. Press it again to stop. It uses [ElevenLabs](https://elevenlabs.io) with your own API key:
+
+```
+pebl voice key          # paste your key; it is stored in ~/.pebl/config.toml, readable only by you
+pebl voice test         # hear it
+pebl voice voices       # list voices, then: pebl voice use Sarah
+pebl voice alerts on    # also say "api-tests needs you" when a session waits
+pebl voice off          # forget the key
+```
+
+Run `pebl reload` after changing these. `ELEVENLABS_API_KEY` in the environment works too.
 
 ## Summon from anywhere (macOS)
 
@@ -289,6 +328,8 @@ A double-tap (or the combo) brings the terminal window running pebl to the front
 The agent only listens; it can't block or change keystrokes. That's why `--trigger space` is not the default: both spaces still get typed into whatever app you're in, and a fast double space while typing will fire it.
 
 Set `terminal = "iTerm"` (or `"Ghostty"`) in `~/.pebl/config.toml` to choose which app opens.
+
+Desktop notifications come from a small helper app pebl builds on first launch (`~/.pebl/bin/pebl-notify.app`, needs the Xcode command line tools). macOS asks once whether pebl may send notifications. Clicking one brings pebl to the front on that session. Without the helper pebl falls back to plain AppleScript notifications, which can't open a session. `pebl doctor` shows which you have.
 
 ## Usage and context
 
@@ -329,7 +370,7 @@ editor = "Visual Studio Code" # what `e` opens: an app name, or a command like "
 # background = "#141413" # paint pebl in the design's near-black instead of your terminal's colour
 
 [notify]
-desktop = true        # macOS notification when a session needs you, errors or finishes, unless pebl is the window you're looking at
+desktop = true        # macOS notification when a session needs you, errors or finishes, unless pebl is the window you're looking at; click it to open that session
 bell = false          # terminal bell; true, false, or a list of events: ["waiting", "error", "done"] (on Linux the default is ["waiting"])
 osc = false           # notification sent through the terminal (Ghostty, iTerm2, Kitty, WezTerm); same values
 chime = true          # play a sound for sessions you're not looking at, even when Terminal is in front

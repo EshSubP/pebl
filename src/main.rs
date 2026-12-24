@@ -14,9 +14,13 @@ mod ipc;
 mod jel;
 mod memory;
 mod model;
+mod notifier;
 mod notify;
 mod paths;
 mod popup;
+use std::io::IsTerminal;
+mod profile;
+mod profile_menu;
 mod project;
 mod prompts;
 mod queue;
@@ -32,6 +36,7 @@ mod tips;
 mod ui;
 mod update;
 mod view;
+mod voice;
 
 use anyhow::{bail, Context, Result};
 use backend::tmux::{Tmux, BG_SESSION, UI_SESSION};
@@ -66,6 +71,20 @@ enum Cmd {
         #[arg(long, short, help = "First prompt to send")]
         prompt: Option<String>,
     },
+    #[command(
+        about = "Move a Claude Code conversation into pebl and open it (default: the one running this command, else the newest in this folder)"
+    )]
+    Adopt {
+        #[arg(help = "Project folder (default: the current directory)")]
+        path: Option<std::path::PathBuf>,
+        #[arg(
+            long,
+            help = "Claude session id to move (default: $CLAUDE_CODE_SESSION_ID, else the newest in that folder)"
+        )]
+        id: Option<String>,
+        #[arg(long, help = "Don't open the pebl window afterwards")]
+        no_open: bool,
+    },
     #[command(about = "List sessions with status (tab separated)")]
     Ls,
     #[command(
@@ -89,6 +108,20 @@ enum Cmd {
     Doctor,
     #[command(about = "Bring pebl to the front, or open it in a new terminal window")]
     Summon,
+    #[command(about = "Add another Claude account (work, personal, ...) and log in to it")]
+    Login,
+    #[command(
+        about = "Set up your Claude accounts: add one, pick the one new sessions use, give a project its own"
+    )]
+    Profile {
+        #[command(subcommand)]
+        action: Option<ProfileCmd>,
+    },
+    #[command(about = "Read Claude's replies aloud with ElevenLabs (alt+v in pebl)")]
+    Voice {
+        #[command(subcommand)]
+        action: Option<VoiceCmd>,
+    },
     #[command(about = "Global shortcut that summons pebl (macOS)")]
     Hotkey {
         #[command(subcommand)]
@@ -154,6 +187,52 @@ enum Cmd {
     View { role: String },
     #[command(hide = true)]
     Ctl { args: Vec<String> },
+}
+
+#[derive(Subcommand)]
+enum VoiceCmd {
+    #[command(about = "Save your ElevenLabs API key (asks for it when left out)")]
+    Key { key: Option<String> },
+    #[command(about = "Say something to check the key and the voice")]
+    Test { text: Option<String> },
+    #[command(about = "List the voices your ElevenLabs account can use")]
+    Voices,
+    #[command(about = "Pick a voice by name or id")]
+    Use { voice: String },
+    #[command(about = "Say out loud which session needs you: on or off")]
+    Alerts { state: String },
+    #[command(about = "Turn voice off and forget the key")]
+    Off,
+}
+
+#[derive(Subcommand)]
+enum ProfileCmd {
+    #[command(about = "List your accounts and the one this folder uses")]
+    Ls,
+    #[command(about = "Add a Claude Code account and log in to it")]
+    Add {
+        name: String,
+        #[arg(
+            long,
+            help = "Where Claude Code keeps this account (default: ~/.claude-<name>)"
+        )]
+        dir: Option<String>,
+        #[arg(long, help = "Don't open Claude Code to log in now")]
+        no_login: bool,
+    },
+    #[command(about = "Stop offering an account (its folder is kept)")]
+    Remove { name: String },
+    #[command(about = "Use a profile for every session in a project")]
+    Use {
+        name: String,
+        #[arg(help = "Project folder (default: the current folder)")]
+        path: Option<std::path::PathBuf>,
+    },
+    #[command(about = "Go back to the default account for a project")]
+    Clear {
+        #[arg(help = "Project folder (default: the current folder)")]
+        path: Option<std::path::PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -267,6 +346,7 @@ fn run(cli: Cli) -> Result<()> {
             name.unwrap_or_default(),
             prompt.unwrap_or_default(),
         ])?),
+        Some(Cmd::Adopt { path, id, no_open }) => adopt(path, id, no_open),
         Some(Cmd::Checks { path }) => show_checks(path),
         Some(Cmd::Recipe { action }) => match action {
             RecipeCmd::Ls => {
@@ -358,7 +438,84 @@ fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
         Some(Cmd::Doctor) => doctor(),
+        Some(Cmd::Login) => {
+            if accounts(profile_menu::add)?.0 {
+                reload()?;
+            }
+            Ok(())
+        }
         Some(Cmd::Summon) => hotkey::summon(config::load(&paths::config())?.terminal.as_deref()),
+        Some(Cmd::Profile { action }) => {
+            let here = |p: Option<std::path::PathBuf>| match p {
+                Some(p) => Ok(p),
+                None => std::env::current_dir(),
+            };
+            let Some(action) = action else {
+                if std::io::stdin().is_terminal() {
+                    let (changed, start) = accounts(profile_menu::menu)?;
+                    if start {
+                        if changed && daemon_up() {
+                            reload()?;
+                        }
+                        return open();
+                    }
+                    if changed {
+                        reload()?;
+                    }
+                } else {
+                    accounts(profile_menu::list)?;
+                }
+                return Ok(());
+            };
+            match action {
+                ProfileCmd::Ls => {
+                    accounts(profile_menu::list)?;
+                }
+                ProfileCmd::Add {
+                    name,
+                    dir,
+                    no_login,
+                } => profile::add(&name, dir.as_deref(), !no_login)?,
+                ProfileCmd::Remove { name } => {
+                    let dir = profile::remove(&paths::config(), &name)?;
+                    println!("Removed {name}. Its login and history stay in {dir}; delete that folder to get rid of them.");
+                    reload()?;
+                }
+                ProfileCmd::Use { name, path } => profile::use_for(Some(&name), &here(path)?)?,
+                ProfileCmd::Clear { path } => profile::use_for(None, &here(path)?)?,
+            }
+            Ok(())
+        }
+        Some(Cmd::Voice { action }) => {
+            match action {
+                None => {
+                    let cfg = config::load(&paths::config()).unwrap_or_default();
+                    println!("voice: {}", voice::status(&cfg.voice));
+                    println!(
+                        "spoken alerts: {}",
+                        if cfg.notify.speak.any() { "on" } else { "off" }
+                    );
+                    println!("\npebl voice key | test | voices | use NAME | alerts on|off | off");
+                }
+                Some(VoiceCmd::Key { key }) => voice::set_key(key)?,
+                Some(VoiceCmd::Test { text }) => {
+                    let cfg = config::load(&paths::config()).unwrap_or_default();
+                    let text = text.unwrap_or_else(|| {
+                        "Hi, it's pebl. I'll read Claude's replies to you.".into()
+                    });
+                    voice::say(&cfg.voice, &text)?;
+                }
+                Some(VoiceCmd::Voices) => voice::list_voices()?,
+                Some(VoiceCmd::Use { voice: v }) => voice::use_voice(&v)?,
+                Some(VoiceCmd::Alerts { state }) => match state.as_str() {
+                    "on" => voice::set_alerts(true)?,
+                    "off" => voice::set_alerts(false)?,
+                    _ => anyhow::bail!("say on or off"),
+                },
+                Some(VoiceCmd::Off) => voice::off()?,
+            }
+            Ok(())
+        }
         Some(Cmd::Hotkey { action }) => match action {
             HotkeyCmd::Install { trigger } => {
                 hotkey::install(&trigger)?;
@@ -674,6 +831,35 @@ fn ensure_daemon() -> Result<Tmux> {
     Ok(t)
 }
 
+fn adopt(path: Option<std::path::PathBuf>, id: Option<String>, no_open: bool) -> Result<()> {
+    let cwd = match path {
+        Some(p) => p,
+        None => std::env::current_dir()?,
+    };
+    let cwd = std::fs::canonicalize(&cwd).with_context(|| cwd.display().to_string())?;
+    let from_claude = std::env::var("CLAUDE_CODE_SESSION_ID")
+        .ok()
+        .filter(|s| !s.is_empty());
+    let id = match id.or(from_claude) {
+        Some(id) => id,
+        None => {
+            let roots = profile::project_roots(&profile::load());
+            history::newest_in(&roots, &cwd).ok_or_else(|| {
+                anyhow::anyhow!("no Claude Code conversation found for {}", cwd.display())
+            })?
+        }
+    };
+    let reply = ctl_started(&["adopt".into(), id, cwd.display().to_string()])?;
+    if let Some(e) = reply.strip_prefix("error: ") {
+        bail!("{e}");
+    }
+    println!("moved \"{reply}\" into pebl as a copy; the original conversation is untouched");
+    if no_open {
+        return Ok(());
+    }
+    hotkey::summon(config::load(&paths::config())?.terminal.as_deref())
+}
+
 fn ctl_started(args: &[String]) -> Result<String> {
     ensure_daemon()?;
     ipc::ctl(&paths::sock(), args)
@@ -742,8 +928,58 @@ fn preflight() -> Result<()> {
     std::process::exit(1);
 }
 
+fn daemon_up() -> bool {
+    ipc::ctl(&paths::sock(), &["ls".into()]).is_ok()
+}
+
+fn accounts(f: fn(&mut profile_menu::Ctx) -> Result<bool>) -> Result<(bool, bool)> {
+    let stdin = std::io::stdin();
+    let mut input = stdin.lock();
+    let login = |dir: &std::path::Path, email: Option<&str>| {
+        let mut claude = std::process::Command::new("claude");
+        claude.args(["auth", "login"]);
+        if let Some(e) = email {
+            claude.args(["--email", e]);
+        }
+        if Some(dir) != profile::default_dir().as_deref() {
+            claude.env("CLAUDE_CONFIG_DIR", dir);
+        } else {
+            claude.env_remove("CLAUDE_CONFIG_DIR");
+        }
+        if !claude.status().is_ok_and(|s| s.success()) {
+            println!(
+                "\nThe sign-in didn't finish. Check that `claude` is installed, then try again."
+            );
+        }
+    };
+    let projects = store::load(&paths::state())
+        .map(|st| st.projects.into_iter().map(|p| p.path).collect())
+        .unwrap_or_default();
+    let mut ctx = profile_menu::Ctx {
+        config: paths::config(),
+        home: dirs::home_dir().context("no home folder")?,
+        here: std::env::current_dir()?,
+        projects,
+        input: &mut input,
+        login: &login,
+        start: false,
+    };
+    let changed = f(&mut ctx)?;
+    Ok((changed, ctx.start))
+}
+
+fn first_launch() -> bool {
+    !paths::state().exists()
+        && profile::load().is_empty()
+        && std::io::stdin().is_terminal()
+        && ipc::ctl(&paths::sock(), &["ls".into()]).is_err()
+}
+
 fn open() -> Result<()> {
     preflight()?;
+    if first_launch() {
+        accounts(|ctx| profile_menu::onboarding(ctx).map(|_| false))?;
+    }
     let t = ensure_daemon()?;
     let (w, h) = crossterm::terminal::size().unwrap_or((120, 40));
     let cwd = std::env::current_dir()?.display().to_string();
@@ -847,6 +1083,18 @@ fn doctor() -> Result<()> {
         println!("  · hooks  written on first launch");
     }
     println!("  · hotkey  {}", hotkey::status());
+    println!("  · notifications  {}", notifier::status());
+    println!(
+        "  · voice  {}",
+        voice::status(&config::load(&paths::config()).unwrap_or_default().voice)
+    );
+    let profiles = profile::load();
+    if profiles.is_empty() {
+        println!("  · accounts  one (~/.claude); `pebl login` adds another");
+    } else {
+        let names: Vec<&str> = profiles.keys().map(String::as_str).collect();
+        println!("  · accounts  profiles {}", names.join(", "));
+    }
     if std::env::var("TERM_PROGRAM").as_deref() == Ok("Apple_Terminal") {
         println!("  · new line  Terminal.app sends shift+enter as plain enter: type \\ then enter, or option+enter with Option as Meta on");
     } else {
@@ -892,6 +1140,7 @@ fn preview(width: u16, height: u16) -> Result<()> {
     };
     let projects = vec![
         ProjectRow {
+            profile: None,
             name: "nova-api".into(),
             open: true,
             total: 3,
@@ -906,6 +1155,7 @@ fn preview(width: u16, height: u16) -> Result<()> {
             ],
         },
         ProjectRow {
+            profile: None,
             name: "billing-svc".into(),
             open: true,
             total: 3,
@@ -917,6 +1167,7 @@ fn preview(width: u16, height: u16) -> Result<()> {
             ],
         },
         ProjectRow {
+            profile: None,
             name: "infra".into(),
             open: false,
             total: 3,
@@ -932,6 +1183,7 @@ fn preview(width: u16, height: u16) -> Result<()> {
             session: "auth-refactor".into(),
             status: Running,
             age: "2m".into(),
+            account: None,
         }),
         focus: Focus::Main,
         layout: Layout::for_width(width, false),

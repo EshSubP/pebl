@@ -123,6 +123,7 @@ mod tests {
             auto_name: false,
             reviews: None,
             worked: None,
+            profile: None,
         }
     }
 

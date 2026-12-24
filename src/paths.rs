@@ -45,6 +45,10 @@ pub fn claude_settings() -> PathBuf {
     home().join("claude-settings.json")
 }
 
+pub fn claude_plugin() -> PathBuf {
+    home().join("claude-plugin")
+}
+
 pub fn tmux_conf() -> PathBuf {
     home().join("tmux.conf")
 }
@@ -82,10 +86,6 @@ pub fn claude_dir() -> Option<PathBuf> {
         std::env::var_os("CLAUDE_CONFIG_DIR"),
         dirs::home_dir().as_deref(),
     )
-}
-
-pub fn claude_projects() -> Option<PathBuf> {
-    claude_dir().map(|d| d.join("projects"))
 }
 
 fn claude_dir_from(var: Option<OsString>, home: Option<&Path>) -> Option<PathBuf> {

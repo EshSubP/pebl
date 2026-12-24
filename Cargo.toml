@@ -1,6 +1,6 @@
 [package]
 name = "pebl"
-version = "0.4.1"
+version = "0.6.0"
 edition = "2021"
 description = "A terminal-native orchestrator for Claude Code sessions"
 license = "MIT"
