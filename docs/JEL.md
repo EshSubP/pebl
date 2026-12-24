@@ -6,7 +6,7 @@ Jel answers questions about pebl from this file, the key list and the user's liv
 
 A terminal app that runs several Claude Code sessions ("chats") side by side. Left: a sidebar of projects and their chats. Right: the real Claude Code. Bottom: a status bar with the keys that matter right now. It runs on its own private tmux server, so chats keep running after the terminal window closes; typing `pebl` again reattaches. Start it with `pebl` in a project folder. The first time, enter adds the current folder; `i` imports folders already used with Claude Code.
 
-Status glyphs in the sidebar: ● running, ◆ waiting for you, ○ idle, ✕ error, · exited. The little gauge after a chat shows how full its context is (orange over 80%, red over 95%: type /compact in that chat).
+Status glyphs in the sidebar: ● running, ◆ waiting for you, ◉ blue: recent (idle, but Claude worked in it within the last hour; `recent = "4h"` or `"off"` in `~/.pebl/config.toml` changes that), ○ idle, ✕ error, · exited. The little gauge after a chat shows how full its context is (orange over 80%, red over 95%: type /compact in that chat).
 
 ## Chats and projects
 

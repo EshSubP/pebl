@@ -160,6 +160,7 @@ pub struct Env {
     pub recipes: PathBuf,
     pub timeline: PathBuf,
     pub detect_checks: bool,
+    pub recent: u64,
     pub clipboard: fn() -> Option<String>,
     pub ask: fn(&str, &str, &str) -> Result<String>,
     pub notify: crate::config::Notify,
@@ -1732,6 +1733,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
             exit_code: None,
             auto_name,
             reviews: None,
+            worked: None,
         };
         let mut argv = self.claude_argv(&s, prompt, false);
         if let Some(w) = &s.worktree {
@@ -1774,6 +1776,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
         self.dead.remove(&pane);
         if let Some(m) = self.st.session_mut(sid) {
             m.pane = Some(pane);
+            m.note_work();
             m.status = Status::Idle;
             m.since = now();
             m.exit_code = None;
@@ -2759,6 +2762,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
             exit_code: None,
             auto_name: false,
             reviews: None,
+            worked: None,
         });
         self.resume(&sid)?;
         self.sync_main();
@@ -3808,6 +3812,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
                         _ => None,
                     },
                     check: self.check_badge(&s.id),
+                    recent: s.is_recent(now(), self.env.recent),
                 });
             }
             projects.push(ProjectRow {
@@ -4406,6 +4411,7 @@ mod tests {
             memory: std::env::temp_dir().join(format!("pebl-test-memory-{}", std::process::id())),
             reviews: std::env::temp_dir().join(format!("pebl-test-reviews-{}", std::process::id())),
             detect_checks: true,
+            recent: 3600,
             recipes: std::env::temp_dir().join(format!("pebl-test-recipes-{}", std::process::id())),
             timeline: std::env::temp_dir()
                 .join(format!("pebl-test-timeline-{}", std::process::id())),
@@ -4489,6 +4495,30 @@ mod tests {
             .borrow()
             .iter()
             .any(|l| l.ends_with("-n fix-flaky run the tests")));
+    }
+
+    #[test]
+    fn only_finished_work_marks_a_session_recent() {
+        let (mut a, d) = app();
+        a.handle_ctl(&["add".into(), d.path().display().to_string()]);
+        a.handle_ctl(&["new".into(), String::new(), "a".into(), String::new()]);
+        let sid = a.st.sessions[0].id.clone();
+        let recent = |a: &App<Fake>| a.view().projects[0].sessions[0].recent;
+        let none = serde_json::json!({});
+        a.handle_hook(&sid, "SessionStart", &none);
+        assert!(!recent(&a));
+        a.handle_hook(&sid, "UserPromptSubmit", &none);
+        assert!(!recent(&a));
+        a.handle_hook(&sid, "Stop", &none);
+        assert!(recent(&a));
+        a.st.session_mut(&sid).unwrap().worked = Some(now() - 3600);
+        assert!(!recent(&a));
+        a.resume(&sid).unwrap();
+        assert!(!recent(&a));
+        a.st.session_mut(&sid).unwrap().worked = Some(now());
+        assert!(recent(&a));
+        a.env.recent = 0;
+        assert!(!recent(&a));
     }
 
     #[test]

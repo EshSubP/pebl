@@ -138,6 +138,8 @@ pub struct SessionRow {
     pub marked: Option<bool>,
     #[serde(default)]
     pub check: Option<CheckBadge>,
+    #[serde(default)]
+    pub recent: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

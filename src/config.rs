@@ -15,6 +15,7 @@ pub struct Config {
     pub update_check: Option<bool>,
     pub telemetry: Option<bool>,
     pub checks: Option<bool>,
+    pub recent: Option<toml::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -105,7 +106,38 @@ impl Notify {
     }
 }
 
+pub const RECENT: u64 = 3600;
+
+fn duration(s: &str) -> Option<u64> {
+    let s = s.trim();
+    if s.eq_ignore_ascii_case("off") {
+        return Some(0);
+    }
+    let unit = match s.chars().last()? {
+        's' => 1,
+        'm' => 60,
+        'h' => 3600,
+        'd' => 86_400,
+        _ => return None,
+    };
+    s[..s.len() - 1]
+        .trim()
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(unit)
+}
+
 impl Config {
+    pub fn recent(&self) -> u64 {
+        match &self.recent {
+            Some(toml::Value::String(s)) => duration(s),
+            Some(toml::Value::Integer(n)) => u64::try_from(*n).ok(),
+            Some(toml::Value::Boolean(false)) => Some(0),
+            _ => None,
+        }
+        .unwrap_or(RECENT)
+    }
+
     pub fn mascot(&self) -> Option<String> {
         match self.mascot.as_deref() {
             Some("off") | Some("") => None,
@@ -203,6 +235,20 @@ pub fn load(path: &Path) -> Result<Config> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recent_window() {
+        let secs = |s: &str| toml::from_str::<Config>(s).unwrap().recent();
+        assert_eq!(secs(""), RECENT);
+        assert_eq!(secs("recent = \"30m\""), 1800);
+        assert_eq!(secs("recent = \"4h\""), 14_400);
+        assert_eq!(secs("recent = \"1d\""), 86_400);
+        assert_eq!(secs("recent = 90"), 90);
+        assert_eq!(secs("recent = \"off\""), 0);
+        assert_eq!(secs("recent = false"), 0);
+        assert_eq!(secs("recent = \"soon\""), RECENT);
+        assert_eq!(secs("recent = \"1é\""), RECENT);
+    }
 
     #[test]
     fn partial_override() {

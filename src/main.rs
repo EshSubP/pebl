@@ -888,6 +888,7 @@ fn preview(width: u16, height: u16) -> Result<()> {
         ctx: None,
         marked: None,
         check: None,
+        recent: false,
     };
     let projects = vec![
         ProjectRow {
@@ -898,7 +899,10 @@ fn preview(width: u16, height: u16) -> Result<()> {
             sessions: vec![
                 row("auth-refactor", Running, "2m"),
                 row("migrate-staging", Waiting, "input"),
-                row("docs-pass", Idle, "1h"),
+                SessionRow {
+                    recent: true,
+                    ..row("docs-pass", Idle, "12m")
+                },
             ],
         },
         ProjectRow {

@@ -1,0 +1,28 @@
+---
+source: src/ui/screen.rs
+expression: to_text(&buf)
+---
+ projects           3 │ nova-api / auth-refactor                     ● running
+                      │
+ ▾ nova-api       ◆ 1 │
+ › ● auth-refactor    │
+   ◆ migrate-staging  │
+   ◉ docs-pass        │
+                      │
+ ▾ billing-svc      3 │
+   ● onboarding-flow  │
+   ✕ e2e-tests        │
+   ○ a11y-audit       │
+                      │
+ ▸ infra            3 │ > refactor the auth middleware to use the new session st
+                      │
+                      │ ● Update(src/middleware/auth.ts)
+                      │   ⎿  Updated src/middleware/auth.ts with 3 additions
+                      │
+                      │ ✻ Refactoring… (47s · esc to interrupt)
+                      │
+                      │ ╭───────────────────────────────────────────────────────
+ + new session     ^n │ │ >
+ + new project     ^o │ ╰───────────────────────────────────────────────────────
+──────────────────────┴─────────────────────────────────────────────────────────
+ ^n new · ^j/k switch · ^b sidebar · ^q quit                      ◆ 1  4 active

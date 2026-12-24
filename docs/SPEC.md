@@ -55,6 +55,7 @@ A terminal UI that orchestrates multiple Claude Code sessions across projects, w
 |---|---|---|---|
 | running | `●` | coral | Claude is working on a turn |
 | waiting | `◆` + `!` | yellow, bold | Needs you: permission prompt or question |
+| recent | `◉` | blue | Idle, but Claude worked in it within the `recent` window (default 1h) |
 | idle | `○` | grey | Turn finished, ready for next prompt |
 | error | `✕` | red | Turn failed (API error etc.) |
 | exited | `·` | dim | Process gone, can be restarted |

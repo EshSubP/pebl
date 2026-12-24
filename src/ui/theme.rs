@@ -17,6 +17,7 @@ pub enum Tok {
     AccLight,
     Add,
     Del,
+    Recent,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +44,7 @@ impl Tok {
             Tok::AccLight => (0xe8, 0x95, 0x7a),
             Tok::Add => (0x1e, 0x33, 0x24),
             Tok::Del => (0x3d, 0x1f, 0x25),
+            Tok::Recent => (0x6a, 0x9f, 0xe0),
         }
     }
 
@@ -61,6 +63,7 @@ impl Tok {
             Tok::AccLight => 174,
             Tok::Add => 22,
             Tok::Del => 52,
+            Tok::Recent => 74,
         }
     }
 

@@ -261,7 +261,7 @@ When the work is done, `f` on that session opens the finish strip: `a` asks Clau
 
 `ctrl+\` opens the session under the cursor in a new column, or the one that most needs you if the cursor is on something already showing. In the sidebar, `c` opens the session under the cursor in a new column and puts the session you were looking at back in column 1, so you can pick exactly which sessions sit side by side. Each column gets a tab with its number, project, session and state; click a tab to focus it or its `×` to close it. Columns are at least 30 cells wide, so how many fit depends on your window (hide the sidebar with `ctrl+b` for more room). `alt+number`, `alt+arrows` and `ctrl+w` only act while columns are open; otherwise they go to Claude Code as normal.
 
-Status glyphs: `●` running · `◆` waiting for you · `○` idle · `✕` error · `·` exited. Status comes from Claude Code hooks, passed to each session with `--settings`. pebl never edits your `~/.claude/settings.json`.
+Status glyphs: `●` running · `◆` waiting for you · `◉` (blue) recent: idle, but Claude worked in it within the last hour (`recent` in the config) · `○` idle · `✕` error · `·` exited. Status comes from Claude Code hooks, passed to each session with `--settings`. pebl never edits your `~/.claude/settings.json`.
 
 ### From scripts
 
@@ -323,6 +323,7 @@ Jel is the default. Run `pebl mascots` to see the others (pebl, shroom, toast, n
 ```toml
 terminal = "Terminal"
 statusline = true              # feeds context and plan usage to pebl
+recent = "1h"                  # how long a finished session keeps its blue mark: "30m", "4h", "1d" or "off"
 mascot = "jel"                 # jel, pebl, shroom, toast, nib, hoot or off
 editor = "Visual Studio Code" # what `e` opens: an app name, or a command like "zed"
 # background = "#141413" # paint pebl in the design's near-black instead of your terminal's colour

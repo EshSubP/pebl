@@ -84,6 +84,7 @@ pub mod fixtures {
             ctx: None,
             marked: None,
             check: None,
+            recent: false,
         }
     }
 
@@ -316,6 +317,24 @@ mod tests {
         };
         v.path = "~/code/billing-svc".into();
         insta::assert_snapshot!(snap(&v, 120, 40, Main::Stage));
+    }
+
+    #[test]
+    fn recent_session_at_minimum_size() {
+        let mut v = base();
+        v.layout = Layout::for_width(80, false);
+        v.projects[0].sessions[2].recent = true;
+        let t = transcript();
+        let buf = render(&v, 80, 24, Main::Lines(&t));
+        let blue = Tok::Recent.color(v.color);
+        let marks: Vec<&str> = buf
+            .content
+            .iter()
+            .filter(|c| c.fg == blue)
+            .map(|c| c.symbol())
+            .collect();
+        assert_eq!(marks, ["◉"]);
+        insta::assert_snapshot!(to_text(&buf));
     }
 
     #[test]
