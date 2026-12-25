@@ -2,6 +2,7 @@ mod app;
 mod backend;
 mod checks;
 mod client;
+mod codex;
 mod complete;
 mod config;
 mod daemon;
@@ -1054,6 +1055,10 @@ fn doctor() -> Result<()> {
         "claude",
         which("claude").ok_or_else(|| "not on PATH".to_string()),
     );
+    println!(
+        "  · codex  {}",
+        which("codex").unwrap_or_else(|| "not installed (optional)".into())
+    );
     let config = paths::claude_dir();
     check(
         "claude config",
@@ -1137,6 +1142,7 @@ fn preview(width: u16, height: u16) -> Result<()> {
         marked: None,
         check: None,
         recent: false,
+        codex: false,
     };
     let projects = vec![
         ProjectRow {
@@ -1163,7 +1169,10 @@ fn preview(width: u16, height: u16) -> Result<()> {
             sessions: vec![
                 row("onboarding-flow", Running, "14s"),
                 row("e2e-tests", Error, "exit 1"),
-                row("a11y-audit", Idle, "3h"),
+                SessionRow {
+                    codex: true,
+                    ..row("a11y-audit", Idle, "3h")
+                },
             ],
         },
         ProjectRow {

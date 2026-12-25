@@ -92,7 +92,7 @@ The first time, press **enter** to add the current folder and start a session. p
 | `ctrl+j` / `ctrl+k` | next / previous session |
 | `ctrl+g` | jump to whatever needs you, longest waiting first; press again for the next ("all clear" when nothing does) |
 | `ctrl+y` | the inbox: everything waiting, errored or finished since you looked |
-| `ctrl+n` | new session in the current project (`tab` adds a first prompt) |
+| `ctrl+n` | new session in the current project (`tab` adds a first prompt, `shift+tab` switches between Claude and Codex) |
 | `ctrl+o` | new project (path completes with `tab`) |
 | `ctrl+b` | hide or show the sidebar |
 | `ctrl+space` | move focus between the sidebar and Claude Code |
@@ -263,6 +263,14 @@ When the work is done, `f` on that session opens the finish strip: `a` asks Clau
 
 Status glyphs: `●` running · `◆` waiting for you · `◉` (blue) recent: idle, but Claude worked in it within the last hour (`recent` in the config) · `○` idle · `✕` error · `·` exited. Status comes from Claude Code hooks, passed to each session with `--settings`. pebl never edits your `~/.claude/settings.json`.
 
+### Codex sessions
+
+If [Codex](https://developers.openai.com/codex/cli) is installed, press `shift+tab` in the new session prompt to start Codex instead of Claude Code. Codex sessions are marked `cx` in the sidebar and sit next to your Claude ones, with the same live status, notifications, context gauge, project notes, diff review and checks. `agent = "codex"` in the config makes Codex the default for new sessions.
+
+The first Codex session shows "Hooks need review". Those are pebl's status hooks: choose to trust them, or the sidebar can't follow the session properly. Codex remembers your choice in its own config and asks again only if the hooks change. pebl starts Codex with `--no-daemon`, because hooks from Codex's shared background server don't say which pebl session they belong to.
+
+Search, history import, `pebl adopt`, accounts and `/switch` are Claude only for now. Queued tasks, recipes, reviewers and Ask Jel always use Claude.
+
 ### From scripts
 
 ```sh
@@ -365,6 +373,7 @@ Jel is the default. Run `pebl mascots` to see the others (pebl, shroom, toast, n
 terminal = "Terminal"
 statusline = true              # feeds context and plan usage to pebl
 recent = "1h"                  # how long a finished session keeps its blue mark: "30m", "4h", "1d" or "off"
+agent = "claude"               # what new sessions run: "claude" or "codex"
 mascot = "jel"                 # jel, pebl, shroom, toast, nib, hoot or off
 editor = "Visual Studio Code" # what `e` opens: an app name, or a command like "zed"
 # background = "#141413" # paint pebl in the design's near-black instead of your terminal's colour

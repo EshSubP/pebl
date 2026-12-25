@@ -10,7 +10,7 @@ Status glyphs in the sidebar: ● running, ◆ waiting for you, ◉ blue: recent
 
 ## Chats and projects
 
-- New chat: ctrl+n (tab adds a first prompt). New project: ctrl+o (tab completes the path). From a shell: `pebl add <folder>`, `pebl new <project> -n <name> -p "prompt"`.
+- New chat: ctrl+n (tab adds a first prompt; shift+tab switches between Claude and Codex when Codex is installed, and `agent = "codex"` in config makes it the default). Codex chats are marked cx. The first one asks to review hooks: trust them so pebl can show live status. Search, accounts, the task queue, recipes and reviewers are Claude only. New project: ctrl+o (tab completes the path). From a shell: `pebl add <folder>`, `pebl new <project> -n <name> -p "prompt"`.
 - Switch chats: ctrl+j / ctrl+k, or click one in the sidebar.
 - Sidebar focus: ctrl+space moves between the sidebar and Claude. ctrl+b hides or shows the sidebar.
 - In the sidebar: j/k move, enter opens (or resumes an exited chat), space folds a project, J/K move a project up or down, r renames, x kills (asks first), / filters, e opens the folder in the editor (VS Code by default, `editor` in config), m mutes the mascot and sounds.

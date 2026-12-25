@@ -144,6 +144,8 @@ pub struct SessionRow {
     pub check: Option<CheckBadge>,
     #[serde(default)]
     pub recent: bool,
+    #[serde(default)]
+    pub codex: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -243,6 +245,8 @@ pub enum Mode {
         prompt: String,
         editing_prompt: bool,
         worktree: bool,
+        #[serde(default)]
+        agent: Option<crate::model::Agent>,
     },
     Rename {
         cursor: Cursor,

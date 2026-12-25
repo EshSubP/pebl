@@ -9,7 +9,7 @@ pub fn from_hook(event: &str, payload: &Value, current: Status) -> Option<Status
         "UserPromptSubmit" | "PreToolUse" | "PostToolUse" => Some(Status::Running),
         "PermissionRequest" => Some(Status::Waiting),
         "Notification" => notification(payload, current),
-        "Stop" => Some(Status::Idle),
+        "Stop" | "Interrupt" => Some(Status::Idle),
         "StopFailure" => Some(Status::Error),
         "SessionEnd" => Some(Status::Exited),
         _ => None,

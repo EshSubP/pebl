@@ -57,6 +57,12 @@ pub fn run() -> Result<()> {
         timeline: paths::timeline(),
         detect_checks: cfg.checks.unwrap_or(true),
         recent: cfg.recent(),
+        agent: cfg.agent(),
+        codex: crate::codex::Setup {
+            bin: find_in_path("codex").map(|b| crate::codex::lasting(&b)),
+            home: crate::codex::home(),
+            notes: paths::home().join("codex-notes"),
+        },
         clipboard: crate::prompts::clipboard,
         ask: crate::jel::ask_claude,
         sock: sock.clone(),

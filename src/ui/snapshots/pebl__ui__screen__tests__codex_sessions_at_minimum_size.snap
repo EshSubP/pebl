@@ -1,0 +1,28 @@
+---
+source: src/ui/screen.rs
+expression: "snap(&v, 80, 24, Main::Stage)"
+---
+ projects           3 │ nova-api / fix-login                 new Codex session
+                      │
+ ▾ nova-api       ◆ 1 │ ╭─────────────────────────────────────────────────────╮
+ › ● auth-refactor cx │ │ ✻ OpenAI Codex                                      │
+   ◆ migrate-staging  │ │                                                     │
+   ○ docs-pass   cx ▄ │ │   /status for your setup, /hooks to trust pebl      │
+ › + fix-login        │ │                                                     │
+     enter to start   │ │   cwd: ~/code/nova-api                              │
+                      │ ╰─────────────────────────────────────────────────────╯
+ ▾ billing-svc      3 │
+   ● onboarding-flow  │   Starts here when you press enter. tab adds a first pro
+   ✕ e2e-tests        │
+   ○ a11y-audit       │
+                      │
+ ▸ infra            3 │
+                      │
+                      │
+                      │
+                      │
+                      │
+ + new session     ^n │
+ + new project     ^o │
+──────────────────────┴─────────────────────────────────────────────────────────
+ enter start · tab first prompt · shift+tab Claude · esc cancel   ◆ 1  4 active

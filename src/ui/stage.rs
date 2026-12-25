@@ -109,22 +109,27 @@ fn welcome(p: &mut Painter, dir: &str, history: &[(String, usize)], accounts: us
 
 fn new_session(v: &View, p: &mut Painter, cwd: &str) {
     let x = 1;
+    let codex = matches!(
+        v.mode,
+        Mode::NewSession {
+            agent: Some(crate::model::Agent::Codex),
+            ..
+        }
+    );
+    let (welcome, tips) = if codex {
+        (
+            "OpenAI Codex",
+            "/status for your setup, /hooks to trust pebl",
+        )
+    } else {
+        (
+            "Welcome to Claude Code!",
+            "/help for help, /status for your current setup",
+        )
+    };
     p.boxed(x, 1, 56.min(p.w() - 2), 7, Tok::Line, true);
-    p.segs(
-        x + 2,
-        2,
-        &[
-            seg("✻ ", Tok::Dim),
-            segb("Welcome to Claude Code!", Tok::Dim),
-        ],
-    );
-    p.t(
-        x + 4,
-        4,
-        "/help for help, /status for your current setup",
-        Tok::Dim,
-        false,
-    );
+    p.segs(x + 2, 2, &[seg("✻ ", Tok::Dim), segb(welcome, Tok::Dim)]);
+    p.t(x + 4, 4, tips, Tok::Dim, false);
     let room = (56.min(p.w() - 2) - 6).max(8) as usize;
     p.t(
         x + 4,

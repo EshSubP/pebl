@@ -1,6 +1,6 @@
 use super::{App, Place};
 use crate::backend::{SessionBackend, UiBackend};
-use crate::model::Status;
+use crate::model::{Agent, Status};
 use crate::review;
 use anyhow::{anyhow, bail, Result};
 
@@ -42,6 +42,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
             &name,
             &reviewer_prompt(&task, &diff),
             Place::In(s.cwd.clone()),
+            Agent::Claude,
         )?;
         if let Some(r) = self.st.session_mut(&rsid) {
             r.reviews = Some(author.to_string());

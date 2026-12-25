@@ -123,6 +123,8 @@ mod tests {
             auto_name: false,
             reviews: None,
             worked: None,
+            agent: Default::default(),
+            transcript: None,
             profile: None,
         }
     }

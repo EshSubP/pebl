@@ -18,6 +18,30 @@ impl Status {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Agent {
+    #[default]
+    Claude,
+    Codex,
+}
+
+impl Agent {
+    pub fn name(self) -> &'static str {
+        match self {
+            Agent::Claude => "Claude",
+            Agent::Codex => "Codex",
+        }
+    }
+
+    pub fn other(self) -> Agent {
+        match self {
+            Agent::Claude => Agent::Codex,
+            Agent::Codex => Agent::Claude,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub id: String,
@@ -48,6 +72,10 @@ pub struct Session {
     pub reviews: Option<String>,
     #[serde(default)]
     pub worked: Option<u64>,
+    #[serde(default)]
+    pub agent: Agent,
+    #[serde(default)]
+    pub transcript: Option<PathBuf>,
     #[serde(default)]
     pub profile: Option<String>,
 }

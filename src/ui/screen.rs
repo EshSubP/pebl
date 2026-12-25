@@ -85,6 +85,7 @@ pub mod fixtures {
             marked: None,
             check: None,
             recent: false,
+            codex: false,
         }
     }
 
@@ -375,6 +376,7 @@ mod tests {
             prompt: String::new(),
             editing_prompt: false,
             worktree: false,
+            agent: None,
         };
         v.cursor = None;
         v.stage = Stage::NewSession {
@@ -382,6 +384,27 @@ mod tests {
         };
         v.path = "~/code/billing-svc".into();
         insta::assert_snapshot!(snap(&v, 120, 40, Main::Stage));
+    }
+
+    #[test]
+    fn codex_sessions_at_minimum_size() {
+        let mut v = base();
+        v.layout = Layout::for_width(80, false);
+        v.projects[0].sessions[0].codex = true;
+        v.projects[0].sessions[2].codex = true;
+        v.projects[0].sessions[2].ctx = Some(40);
+        v.mode = Mode::NewSession {
+            project: 0,
+            text: "fix-login".into(),
+            prompt: String::new(),
+            editing_prompt: false,
+            worktree: false,
+            agent: Some(crate::model::Agent::Codex),
+        };
+        v.stage = Stage::NewSession {
+            cwd: "~/code/nova-api".into(),
+        };
+        insta::assert_snapshot!(snap(&v, 80, 24, Main::Stage));
     }
 
     #[test]

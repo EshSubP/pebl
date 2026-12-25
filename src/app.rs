@@ -14,7 +14,7 @@ mod task_queue;
 
 use crate::backend::{Arrangement, SessionBackend, SpawnSpec, UiBackend, UiPanes};
 use crate::ipc::{Input, Key, KeyCode, Role};
-use crate::model::{age, now, tilde, untilde, Session, State, Status};
+use crate::model::{age, now, tilde, untilde, Agent, Session, State, Status};
 use crate::ui::theme::{ColorMode, Tok};
 use crate::view::{
     Active, ColumnTab, Counts, Cursor, Focus, Layout, Limit, Mode, NewProject, Notice, NoticeKind,
@@ -58,6 +58,7 @@ enum IMode {
         prompt: String,
         editing_prompt: bool,
         worktree: bool,
+        agent: Agent,
     },
     Rename {
         target: CurRef,
@@ -169,6 +170,8 @@ pub struct Env {
     pub timeline: PathBuf,
     pub detect_checks: bool,
     pub recent: u64,
+    pub agent: Agent,
+    pub codex: crate::codex::Setup,
     pub clipboard: fn() -> Option<String>,
     pub ask: fn(&str, &str, &str) -> Result<String>,
     pub notify: crate::config::Notify,
@@ -220,6 +223,7 @@ pub struct App<B: SessionBackend + UiBackend> {
     hooked: HashSet<String>,
     limits: Vec<(String, f64, u64)>,
     tokens: HashMap<String, (PathBuf, u64, history::Tokens)>,
+    rollouts: HashMap<String, crate::codex::Rollout>,
     index: crate::search::Shared,
     indexing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     found: Option<crate::search::Results>,
@@ -333,6 +337,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
             hooked: HashSet::new(),
             limits: Vec::new(),
             tokens: HashMap::new(),
+            rollouts: HashMap::new(),
             index: Default::default(),
             indexing: Default::default(),
             found: None,
@@ -679,10 +684,17 @@ impl<B: SessionBackend + UiBackend> App<B> {
         let Some(s) = self.st.session_mut(sid) else {
             return;
         };
-        if s.claude_id == id {
+        let path = payload
+            .get("transcript_path")
+            .and_then(|v| v.as_str())
+            .filter(|_| s.agent == Agent::Codex)
+            .map(PathBuf::from)
+            .or_else(|| s.transcript.clone());
+        if s.claude_id == id && s.transcript == path {
             return;
         }
         s.claude_id = id.to_string();
+        s.transcript = path;
         self.titles.remove(sid);
         self.tokens.remove(sid);
     }
@@ -709,28 +721,72 @@ impl<B: SessionBackend + UiBackend> App<B> {
     }
 
     fn follow_tokens(&mut self) {
-        let ids: Vec<(String, String)> = self
+        let ids: Vec<(String, Agent)> = self
             .st
             .sessions
             .iter()
-            .map(|s| (s.id.clone(), s.claude_id.clone()))
+            .map(|s| (s.id.clone(), s.agent))
             .collect();
         self.tokens
             .retain(|sid, _| ids.iter().any(|(s, _)| s == sid));
-        for (sid, cid) in ids {
+        self.rollouts
+            .retain(|sid, _| ids.iter().any(|(s, _)| s == sid));
+        for (sid, agent) in ids {
             if !self.tokens.contains_key(&sid) {
-                let Some(p) = self.transcript(&cid) else {
+                let Some(p) = self.st.session(&sid).and_then(|s| self.transcript_of(s)) else {
                     continue;
                 };
+                self.rollouts.remove(&sid);
                 self.tokens
                     .insert(sid.clone(), (p, 0, history::Tokens::default()));
             }
             if let Some((path, off, t)) = self.tokens.get_mut(&sid) {
-                *off = history::read_tokens(path, *off, t);
+                match agent {
+                    Agent::Claude => *off = history::read_tokens(path, *off, t),
+                    Agent::Codex => {
+                        let r = self.rollouts.entry(sid.clone()).or_default();
+                        *off = crate::codex::read_rollout(path, *off, t, r);
+                    }
+                }
                 let lines = history::runnable(&t.last_text);
                 if self.runnable.get(&sid).map(|(l, _)| l) != Some(&lines) {
                     self.runnable.insert(sid.clone(), (lines, 0));
                 }
+            }
+            if agent == Agent::Codex {
+                self.follow_rollout(&sid);
+            }
+        }
+    }
+
+    fn follow_rollout(&mut self, sid: &str) {
+        let Some(r) = self.rollouts.get_mut(sid) else {
+            return;
+        };
+        let failed = std::mem::take(&mut r.failed);
+        let c = self.ctx.entry(sid.to_string()).or_default();
+        c.pct = r.pct();
+        c.used = r.used;
+        c.size = r.size;
+        if failed && self.st.session(sid).is_some_and(|s| s.status.is_active()) {
+            self.tool.remove(sid);
+            self.st.set_status(sid, Status::Error);
+        }
+    }
+
+    fn follow_codex(&mut self, sid: &str, event: &str, payload: &serde_json::Value) {
+        if let Some(m) = payload.get("model").and_then(|m| m.as_str()) {
+            self.ctx.entry(sid.to_string()).or_default().model = m.to_string();
+        }
+        let first = payload
+            .get("prompt")
+            .and_then(|p| p.as_str())
+            .and_then(|p| p.lines().find(|l| !l.trim().is_empty()))
+            .filter(|_| event == "UserPromptSubmit");
+        if let (Some(line), Some(s)) = (first, self.st.session_mut(sid)) {
+            if s.auto_name {
+                s.name = line.trim().chars().take(40).collect();
+                s.auto_name = false;
             }
         }
     }
@@ -742,9 +798,12 @@ impl<B: SessionBackend + UiBackend> App<B> {
             self.statusline(sid, payload);
             return;
         }
-        let Some(cur) = self.st.session(sid).map(|s| s.status) else {
+        let Some((cur, agent)) = self.st.session(sid).map(|s| (s.status, s.agent)) else {
             return;
         };
+        if agent == Agent::Codex {
+            self.follow_codex(sid, event, payload);
+        }
         if let Some(account) = payload.get("pebl_switch").and_then(|a| a.as_str()) {
             self.queue_switch(sid, account);
             return;
@@ -773,7 +832,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
                 self.tool.remove(sid);
                 self.turn_ended(sid);
             }
-            "StopFailure" | "SessionEnd" => {
+            "StopFailure" | "SessionEnd" | "Interrupt" => {
                 self.tool.remove(sid);
             }
             _ => {}
@@ -1621,7 +1680,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
             .st
             .sessions
             .iter()
-            .filter(|s| s.auto_name)
+            .filter(|s| s.auto_name && s.agent == Agent::Claude)
             .map(|s| (s.id.clone(), s.claude_id.clone()))
             .collect();
         for (sid, cid) in auto {
@@ -1663,7 +1722,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
 
     fn check_screens(&mut self) {
         let cutoff = now().saturating_sub(10);
-        let stale: Vec<(String, String, Status)> = self
+        let stale: Vec<(String, String, Status, Agent)> = self
             .st
             .sessions
             .iter()
@@ -1671,13 +1730,16 @@ impl<B: SessionBackend + UiBackend> App<B> {
                 (s.status.is_active() && s.since <= cutoff)
                     || (!self.hooked.contains(&s.id) && s.since + 3 <= now())
             })
-            .filter_map(|s| Some((s.id.clone(), s.pane.clone()?, s.status)))
+            .filter_map(|s| Some((s.id.clone(), s.pane.clone()?, s.status, s.agent)))
             .collect();
-        for (sid, pane, cur) in stale {
+        for (sid, pane, cur, agent) in stale {
             let Ok(text) = self.be.capture(&pane) else {
                 continue;
             };
-            let seen = status::from_screen(&text);
+            let seen = match agent {
+                Agent::Claude => status::from_screen(&text),
+                Agent::Codex => crate::codex::from_screen(&text),
+            };
             if seen == cur {
                 self.stale.remove(&sid);
                 continue;
@@ -1711,6 +1773,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
                 self.claude_config_dir(s)
                     .map(|d| ("CLAUDE_CONFIG_DIR".into(), d.display().to_string())),
             )
+            .chain((s.agent == Agent::Codex).then(|| ("PEBL_AGENT".into(), "codex".into())))
             .collect(),
             size: self.main_size(),
         }
@@ -1733,6 +1796,9 @@ impl<B: SessionBackend + UiBackend> App<B> {
     }
 
     fn claude_config_dir(&self, s: &Session) -> Option<PathBuf> {
+        if s.agent == Agent::Codex {
+            return None;
+        }
         let name = match &s.profile {
             Some(n) => n.clone(),
             None => self.project_profile(&s.project)?,
@@ -1741,6 +1807,9 @@ impl<B: SessionBackend + UiBackend> App<B> {
     }
 
     fn account_label(&self, s: &Session) -> Option<String> {
+        if s.agent == Agent::Codex {
+            return Some(s.agent.name().into());
+        }
         if self.env.profiles.is_empty() {
             return None;
         }
@@ -1763,6 +1832,36 @@ impl<B: SessionBackend + UiBackend> App<B> {
             &crate::profile::project_roots(&self.env.profiles),
             claude_id,
         )
+    }
+
+    fn transcript_of(&self, s: &Session) -> Option<PathBuf> {
+        match s.agent {
+            Agent::Claude => self.transcript(&s.claude_id),
+            Agent::Codex => s.transcript.clone().filter(|p| p.is_file()),
+        }
+    }
+
+    fn default_agent(&self) -> Agent {
+        match self.env.codex.bin {
+            Some(_) => self.env.agent,
+            None => Agent::Claude,
+        }
+    }
+
+    fn agent_argv(&self, s: &Session, prompt: &str, resume: bool) -> Result<Vec<String>> {
+        if s.agent == Agent::Claude {
+            return Ok(self.claude_argv(s, prompt, resume));
+        }
+        let bin =
+            self.env.codex.bin.as_deref().ok_or_else(|| {
+                anyhow!("Codex isn't installed; install it, then run pebl reload")
+            })?;
+        let id = resume.then_some(s.claude_id.as_str());
+        let argv = crate::codex::argv(bin, &self.env.pebl, id, prompt);
+        Ok(match self.codex_notes(&s.project) {
+            Some(f) => crate::codex::with_notes(argv, &f),
+            None => argv,
+        })
     }
 
     fn current_account(&self) -> String {
@@ -1805,13 +1904,14 @@ impl<B: SessionBackend + UiBackend> App<B> {
         name: &str,
         prompt: &str,
         worktree: bool,
+        agent: Agent,
     ) -> Result<String> {
         let place = if worktree {
             Place::Worktree
         } else {
             Place::Project
         };
-        let sid = self.create_session(pid, name, prompt, place)?;
+        let sid = self.create_session(pid, name, prompt, place, agent)?;
         self.activate(&sid);
         Ok(sid)
     }
@@ -1822,6 +1922,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
         name: &str,
         prompt: &str,
         place: Place,
+        agent: Agent,
     ) -> Result<String> {
         let p = self
             .st
@@ -1854,7 +1955,10 @@ impl<B: SessionBackend + UiBackend> App<B> {
             id: sid.clone(),
             project: pid.into(),
             name,
-            claude_id: uuid::Uuid::new_v4().to_string(),
+            claude_id: match agent {
+                Agent::Claude => uuid::Uuid::new_v4().to_string(),
+                Agent::Codex => String::new(),
+            },
             pane: None,
             cwd: match place {
                 Place::In(dir) => dir,
@@ -1867,20 +1971,23 @@ impl<B: SessionBackend + UiBackend> App<B> {
             auto_name,
             reviews: None,
             worked: None,
-            profile: Some(self.current_account())
+            agent,
+            transcript: None,
+            profile: (agent == Agent::Claude)
+                .then(|| self.current_account())
                 .filter(|n| n != crate::profile::DEFAULT && self.project_profile(pid).is_none()),
         };
-        let mut argv = self.claude_argv(&s, prompt, false);
+        let mut argv = self.agent_argv(&s, prompt, false)?;
         if let Some(w) = &s.worktree {
             let cfg = git::setup_for(&p.path);
             git::copy_into(&p.path, w, &cfg.copy);
             if !cfg.setup.is_empty() {
                 let q = crate::backend::tmux::sh_quote;
-                let claude: Vec<String> = argv.iter().map(|a| q(a)).collect();
+                let agent: Vec<String> = argv.iter().map(|a| q(a)).collect();
                 let script = format!(
                     "printf '\\033[2m pebl: running worktree setup from pebl.toml\\033[0m\\n'; {}; exec {}",
                     cfg.setup.join(" && "),
-                    claude.join(" ")
+                    agent.join(" ")
                 );
                 argv = vec!["sh".into(), "-c".into(), script];
             }
@@ -1903,8 +2010,11 @@ impl<B: SessionBackend + UiBackend> App<B> {
             .session(sid)
             .cloned()
             .ok_or_else(|| anyhow!("no such session"))?;
-        let found = self.transcript(&s.claude_id).is_some();
-        let mut argv = self.claude_argv(&s, "", found);
+        let found = match s.agent {
+            Agent::Claude => self.transcript_of(&s).is_some(),
+            Agent::Codex => !s.claude_id.is_empty(),
+        };
+        let mut argv = self.agent_argv(&s, "", found)?;
         if fork && found {
             argv.push("--fork-session".into());
         }
@@ -2101,7 +2211,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
 
     fn new_from_cli(&mut self, project: &str, name: &str, prompt: &str) -> Result<String> {
         let pid = self.project_for(project)?;
-        self.spawn_session(&pid, name, prompt, false)
+        self.spawn_session(&pid, name, prompt, false, self.default_agent())
     }
 
     fn queue_ls(&self) -> String {
@@ -2957,6 +3067,8 @@ impl<B: SessionBackend + UiBackend> App<B> {
             auto_name: false,
             reviews: None,
             worked: None,
+            agent: Agent::Claude,
+            transcript: None,
             profile,
         });
         self.resume_as(&sid, fork)?;
@@ -3261,6 +3373,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
             prompt: String::new(),
             editing_prompt: false,
             worktree,
+            agent: self.default_agent(),
         };
         if self.collapsed {
             self.collapsed = false;
@@ -3326,6 +3439,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
             prompt: String::new(),
             editing_prompt: false,
             worktree: false,
+            agent: self.default_agent(),
         };
         self.set_focus(Focus::Sidebar);
         Ok(())
@@ -3545,6 +3659,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
                 mut prompt,
                 editing_prompt,
                 worktree,
+                agent,
             } => {
                 match k.code {
                     KeyCode::Esc => {
@@ -3556,18 +3671,20 @@ impl<B: SessionBackend + UiBackend> App<B> {
                     }
                     KeyCode::Enter => {
                         self.mode = IMode::Normal;
-                        self.spawn_session(&pid, &text, &prompt, worktree)?;
+                        self.spawn_session(&pid, &text, &prompt, worktree, agent)?;
                         self.sync_main();
                         self.set_focus(Focus::Main);
                         return Ok(());
                     }
                     KeyCode::Tab | KeyCode::BackTab => {
+                        let swap = k.code == KeyCode::BackTab && self.env.codex.bin.is_some();
                         self.mode = IMode::NewSession {
                             pid,
                             text,
                             prompt,
-                            editing_prompt: !editing_prompt,
+                            editing_prompt: editing_prompt != !swap,
                             worktree,
+                            agent: if swap { agent.other() } else { agent },
                         };
                         return Ok(());
                     }
@@ -3585,6 +3702,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
                     prompt,
                     editing_prompt,
                     worktree,
+                    agent,
                 };
                 Ok(())
             }
@@ -4028,6 +4146,7 @@ impl<B: SessionBackend + UiBackend> App<B> {
                     },
                     check: self.check_badge(&s.id),
                     recent: s.is_recent(now(), self.env.recent),
+                    codex: s.agent == Agent::Codex,
                 });
             }
             projects.push(ProjectRow {
@@ -4052,12 +4171,14 @@ impl<B: SessionBackend + UiBackend> App<B> {
                 prompt,
                 editing_prompt,
                 worktree,
+                agent,
             } => Mode::NewSession {
                 project: pidx(pid),
                 text: text.clone(),
                 prompt: prompt.clone(),
                 editing_prompt: *editing_prompt,
                 worktree: *worktree,
+                agent: self.env.codex.bin.is_some().then_some(*agent),
             },
             IMode::Rename { text, .. } => Mode::Rename {
                 cursor: cursor.unwrap_or(Cursor::Project(0)),
@@ -4656,6 +4777,12 @@ mod tests {
             reviews: std::env::temp_dir().join(format!("pebl-test-reviews-{}", std::process::id())),
             detect_checks: true,
             recent: 3600,
+            agent: Agent::Claude,
+            codex: crate::codex::Setup {
+                bin: Some("codex".into()),
+                home: dir.path().join("codex-home"),
+                notes: dir.path().join("codex-notes"),
+            },
             recipes: std::env::temp_dir().join(format!("pebl-test-recipes-{}", std::process::id())),
             timeline: std::env::temp_dir()
                 .join(format!("pebl-test-timeline-{}", std::process::id())),
@@ -4746,6 +4873,97 @@ mod tests {
             .borrow()
             .iter()
             .any(|l| l.ends_with("-n fix-flaky run the tests")));
+    }
+
+    #[test]
+    fn codex_session_starts_follows_status_and_resumes() {
+        let (mut a, d) = app();
+        a.handle_ctl(&["add".into(), d.path().display().to_string()]);
+        a.handle_ctl(&["new-session".into()]);
+        key(&mut a, Role::Sidebar, KeyCode::BackTab);
+        assert!(matches!(
+            a.view().mode,
+            Mode::NewSession {
+                agent: Some(Agent::Codex),
+                editing_prompt: false,
+                ..
+            }
+        ));
+        key(&mut a, Role::Sidebar, KeyCode::Enter);
+        let sid = a.st.sessions[0].id.clone();
+        let log = a.be.log.borrow().join("\n");
+        assert!(log.contains("codex --no-daemon -c hooks."), "{log}");
+        assert!(!log.contains("--settings"), "{log}");
+        assert!(a.view().projects[0].sessions[0].codex);
+        assert_eq!(a.view().active.unwrap().account.as_deref(), Some("Codex"));
+
+        a.be.log.borrow_mut().clear();
+        a.resume(&sid).unwrap();
+        let log = a.be.log.borrow().join("\n");
+        assert!(!log.contains(" resume "), "{log}");
+
+        let roll = d.path().join("rollout.jsonl");
+        let line = |v: serde_json::Value| format!("{v}\n");
+        let started = line(serde_json::json!({"type": "event_msg", "payload":
+            {"type": "task_started", "model_context_window": 1000}}));
+        std::fs::write(&roll, &started).unwrap();
+        let p = serde_json::json!({
+            "session_id": "cx-1", "transcript_path": roll, "model": "gpt-x",
+            "prompt": "fix the login\nplease",
+        });
+        a.handle_hook(&sid, "SessionStart", &p);
+        a.handle_hook(&sid, "UserPromptSubmit", &p);
+        let s = a.st.session(&sid).unwrap();
+        assert_eq!(
+            (s.status, s.name.as_str()),
+            (Status::Running, "fix the login")
+        );
+        assert_eq!(s.claude_id, "cx-1");
+        a.handle_hook(&sid, "PermissionRequest", &p);
+        assert_eq!(a.st.session(&sid).unwrap().status, Status::Waiting);
+        a.handle_hook(&sid, "Interrupt", &p);
+        assert_eq!(a.st.session(&sid).unwrap().status, Status::Idle);
+
+        a.handle_hook(&sid, "UserPromptSubmit", &p);
+        let used = line(serde_json::json!({"type": "event_msg", "payload":
+            {"type": "token_count", "info": {
+                "total_token_usage": {"input_tokens": 240, "output_tokens": 10},
+                "last_token_usage": {"total_tokens": 250},
+                "model_context_window": 1000}}}));
+        let failed = line(serde_json::json!({"type": "event_msg", "payload":
+            {"type": "task_complete", "error": {"message": "bad"}}}));
+        std::fs::write(&roll, started + &used + &failed).unwrap();
+        a.follow_tokens();
+        assert_eq!(a.st.session(&sid).unwrap().status, Status::Error);
+        assert_eq!(a.ctx_pct(&sid), Some(25));
+        a.handle_hook(&sid, "UserPromptSubmit", &p);
+        a.follow_tokens();
+        assert_eq!(a.st.session(&sid).unwrap().status, Status::Running);
+
+        a.be.log.borrow_mut().clear();
+        a.resume(&sid).unwrap();
+        let log = a.be.log.borrow().join("\n");
+        assert!(log.contains("resume cx-1"), "{log}");
+    }
+
+    #[test]
+    fn without_codex_the_new_session_prompt_is_unchanged() {
+        let (mut a, d) = app();
+        a.env.codex.bin = None;
+        a.env.agent = Agent::Codex;
+        a.handle_ctl(&["add".into(), d.path().display().to_string()]);
+        a.handle_ctl(&["new-session".into()]);
+        key(&mut a, Role::Sidebar, KeyCode::BackTab);
+        assert!(matches!(
+            a.view().mode,
+            Mode::NewSession {
+                agent: None,
+                editing_prompt: true,
+                ..
+            }
+        ));
+        key(&mut a, Role::Sidebar, KeyCode::Enter);
+        assert_eq!(a.st.sessions[0].agent, Agent::Claude);
     }
 
     #[test]

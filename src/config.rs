@@ -16,6 +16,7 @@ pub struct Config {
     pub telemetry: Option<bool>,
     pub checks: Option<bool>,
     pub recent: Option<toml::Value>,
+    pub agent: Option<String>,
     pub profiles: std::collections::BTreeMap<String, String>,
     pub profile: Option<String>,
     pub voice: Voice,
@@ -166,6 +167,13 @@ fn duration(s: &str) -> Option<u64> {
 }
 
 impl Config {
+    pub fn agent(&self) -> crate::model::Agent {
+        match self.agent.as_deref() {
+            Some(a) if a.eq_ignore_ascii_case("codex") => crate::model::Agent::Codex,
+            _ => crate::model::Agent::Claude,
+        }
+    }
+
     pub fn recent(&self) -> u64 {
         match &self.recent {
             Some(toml::Value::String(s)) => duration(s),

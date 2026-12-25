@@ -1258,18 +1258,24 @@ pub fn status(v: &View) -> (Vec<Seg>, Vec<Seg>) {
     let split = !v.columns.is_empty();
     let left = match &v.mode {
         Mode::NewSession {
-            editing_prompt: false,
+            editing_prompt,
+            agent,
             ..
-        } => keys(&[
-            ("enter", "start"),
-            ("tab", "first prompt"),
-            ("esc", "cancel"),
-        ]),
-        Mode::NewSession { .. } => keys(&[
-            ("enter", "start"),
-            ("tab", "back to name"),
-            ("esc", "cancel"),
-        ]),
+        } => {
+            let field = if *editing_prompt {
+                "back to name"
+            } else {
+                "first prompt"
+            };
+            let mut k = vec![("enter", "start"), ("tab", field)];
+            match agent {
+                Some(crate::model::Agent::Claude) => k.push(("shift+tab", "Codex")),
+                Some(crate::model::Agent::Codex) => k.push(("shift+tab", "Claude")),
+                None => {}
+            }
+            k.push(("esc", "cancel"));
+            keys(&k)
+        }
         Mode::NewProject(_) => keys(&[
             ("enter", "create"),
             ("tab", "complete"),
