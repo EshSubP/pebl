@@ -282,6 +282,12 @@ pub fn render(v: &View, p: &mut Painter, frame: u64) {
                     }
                     None => mw,
                 };
+                let mw = if s.codex {
+                    p.t(w - 3 - mw, y, "cx", Tok::Dim, false);
+                    mw + 3
+                } else {
+                    mw
+                };
                 if let Some(c) = s.ctx {
                     let gx = match (compact, s.col.is_some()) {
                         (true, true) => w - 6,

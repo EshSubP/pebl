@@ -27,6 +27,7 @@ Manual end-to-end runs without touching your real `~/.pebl`: set `PEBL_HOME`, `P
 - `src/ui/` — pure renderers of `view::View`; `ui/screen.rs` composes them for snapshots.
 - `src/backend/tmux.rs` — every tmux call; also generates `~/.pebl/tmux.conf`.
 - `src/status/` — hook → status mapping, `pebl hook`, screen heuristic.
+- `src/codex.rs` — Codex sessions (`Session::agent`): launch arguments with per-session hooks (`-c hooks.…`, always `--no-daemon`), project notes as `developer_instructions`, screen heuristic, and tokens, context and errors read from the rollout file. Codex picks its own session id, learned from the first hook.
 - `src/hotkey.rs` — macOS summon agent (Swift source embedded) and `pebl summon`.
 - `src/ui/mascot.rs` — sidebar mascots from the design (notification line: art + three message rows, one-line compact form); `src/gallery.rs` is `pebl mascots`.
 - `pebl adopt` (`App::adopt`, `history::newest_in`) continues a plain `claude` conversation in pebl with `--fork-session`, used by the pebl skill in the separate pebl-skills repo; `src/search.rs` — background index of `~/.claude/projects/*/*.jsonl` (prompts and replies only, read incrementally); `src/diff.rs` + `src/review.rs` — the review popup; `src/notify.rs` — chimes, macOS and ntfy notifications.

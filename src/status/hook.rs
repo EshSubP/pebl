@@ -84,7 +84,8 @@ pub fn run(event: &str) {
     };
     let mut payload: serde_json::Value =
         serde_json::from_str(&input).unwrap_or(serde_json::Value::Null);
-    if event == "UserPromptSubmit" {
+    let claude = std::env::var("PEBL_AGENT").as_deref() != Ok("codex");
+    if event == "UserPromptSubmit" && claude {
         let arg = payload
             .get("prompt")
             .and_then(|p| p.as_str())

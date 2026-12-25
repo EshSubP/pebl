@@ -49,12 +49,12 @@
 - [x] Saved prompts with `{{clipboard}}` (ctrl+p)
 
 ## Later
-- [ ] Agent adapters (Codex, OpenCode)
+- [ ] Agent adapters (Codex sessions done; search, accounts, queue and reviewers still Claude only; OpenCode)
 - [ ] Embedded-PTY backend (no tmux)
 - [ ] Linux packaging, WSL
 
 ## PRD v2 (docs/PRD-v2.md)
-- [ ] P1 Codex and OpenCode providers (on hold: no accounts to test with)
+- [ ] P1 Codex and OpenCode providers (Codex sessions done, OpenCode not started)
 - [x] P2 `ctrl+g` cycles through what needs you, "all clear" when nothing does
 - [x] P2 Inbox (`ctrl+y`): waiting, errored and finished sessions across projects
 - [x] P2 Terminal bell and OSC 9 notifications, chosen per event

@@ -131,7 +131,13 @@ pub fn usage_line(v: &View, width: usize) -> Option<Vec<Seg>> {
 
 fn main_header(v: &View) -> (Vec<Seg>, Vec<Seg>) {
     let compact = v.layout.short_keys();
-    if let Mode::NewSession { project, text, .. } = &v.mode {
+    if let Mode::NewSession {
+        project,
+        text,
+        agent,
+        ..
+    } = &v.mode
+    {
         let pname = v
             .projects
             .get(*project)
@@ -148,7 +154,13 @@ fn main_header(v: &View) -> (Vec<Seg>, Vec<Seg>) {
                 seg(" / ", Tok::Dim),
                 segb(sname, Tok::Fg),
             ],
-            vec![seg("new session", Tok::Dim)],
+            vec![seg(
+                match agent {
+                    Some(crate::model::Agent::Codex) => "new Codex session",
+                    _ => "new session",
+                },
+                Tok::Dim,
+            )],
         );
     }
     let Some(a) = &v.active else {

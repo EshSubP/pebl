@@ -2,7 +2,7 @@ use super::auto_checks::Progress;
 use super::{edit, App, CurRef, IMode, Place};
 use crate::backend::{SessionBackend, UiBackend};
 use crate::ipc::{Key, KeyCode};
-use crate::model::{age, now, short_count, Status, Task, TaskState};
+use crate::model::{age, now, short_count, Agent, Status, Task, TaskState};
 use crate::view::{CompareRow, CompareView, Focus, PlanView, QueueRow, QueueView};
 use crate::{git, queue};
 use anyhow::{anyhow, bail, Result};
@@ -184,7 +184,8 @@ impl<B: SessionBackend + UiBackend> App<B> {
         let mut err = None;
         for n in 1..=t.attempts {
             let name = queue::session_name(&t, n);
-            match self.create_session(&t.project, &name, &t.prompt, Place::Worktree) {
+            match self.create_session(&t.project, &name, &t.prompt, Place::Worktree, Agent::Claude)
+            {
                 Ok(sid) => sids.push(sid),
                 Err(e) => {
                     err = Some(format!("{e:#}"));

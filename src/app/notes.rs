@@ -22,6 +22,12 @@ impl<B: SessionBackend + UiBackend> App<B> {
         }
     }
 
+    pub(super) fn codex_notes(&self, pid: &str) -> Option<PathBuf> {
+        let file = self.memory_file(pid).filter(|f| memory::has_content(f))?;
+        let text = std::fs::read_to_string(file).ok()?;
+        crate::codex::write_notes(&self.env.codex, pid, &text).ok()
+    }
+
     pub(super) fn start_note(&mut self) -> Result<()> {
         let pid = self
             .current_project()
